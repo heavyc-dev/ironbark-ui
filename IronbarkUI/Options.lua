@@ -125,7 +125,7 @@ local function Build()
 
     Header("Quests")
     Checkbox("questTracker", "Ironbark quest tracker",
-        "Grouped by zone under the minimap. Click a zone to collapse, Ctrl-click to pin, right-click a quest to hide its objectives.",
+        "Grouped by zone under the minimap. Click a zone to collapse, Ctrl-click to pin; right-click a quest, zone or the title for a menu (stop tracking, share, abandon...). Mouse wheel scrolls.",
         function() if ns.RefreshQuest then ns.RefreshQuest() end end)
 
     Checkbox("gatherPopups", "Gathering pop-ups",

@@ -6,8 +6,9 @@
 --    * zones (the quest log's own headers) - click to collapse, Ctrl-click to
 --      pin to the top; the zone you're in comes first after pinned ones
 --    * [level] titles in difficulty colors, sorted by level within a zone
---    * left-click a quest: open it in the quest log; right-click: hide/show
---      its objectives
+--    * left-click a quest: open it in the quest log; right-click: a menu
+--      (hide objectives, stop tracking, share, link in chat, abandon).
+--      Right-click a zone or the title for their own short menus.
 --    * completed quests become one "(Turn in)" line
 --    * inside a dungeon/raid only that instance's quests
 --    * Blizzard tooltip background + border while the mouse is over it
@@ -110,8 +111,133 @@ end
 -------------------------------------------------------------------------------
 local Queue
 
+local function OpenQuest(questID, index)
+    if InCombatLockdown() then return end
+    if QuestMapFrame_OpenToQuestDetails and questID then
+        QuestMapFrame_OpenToQuestDetails(questID)
+    elseif QuestLog_SetSelection and QuestLogFrame then
+        ShowUIPanel(QuestLogFrame)
+        QuestLog_SetSelection(index)
+        if QuestLog_Update then QuestLog_Update() end
+    end
+end
+
+-- make this quest the quest log's selected one (what share / abandon act on)
+local function SelectQuest(questID, index)
+    if C_QuestLog and C_QuestLog.SetSelectedQuest and questID then
+        C_QuestLog.SetSelectedQuest(questID)
+        return true
+    elseif SelectQuestLogEntry and index then
+        SelectQuestLogEntry(index)
+        return true
+    end
+    return false
+end
+
+local function CanShare(questID, index)
+    if not IsInGroup() then return false end
+    if C_QuestLog and C_QuestLog.IsPushableQuest and questID then return C_QuestLog.IsPushableQuest(questID) end
+    if GetQuestLogPushable and SelectQuestLogEntry and index then
+        SelectQuestLogEntry(index)
+        return GetQuestLogPushable() and true or false
+    end
+    return false
+end
+
+local function LinkQuest(questID, title)
+    local link = questID and GetQuestLink and GetQuestLink(questID) or ("[" .. tostring(title) .. "]")
+    if not (ChatEdit_InsertLink and ChatEdit_InsertLink(link)) and ChatFrame_OpenChat then
+        ChatFrame_OpenChat(link)
+    end
+end
+
+-- the game's own "Abandon?" box where it exists, else ours
+StaticPopupDialogs["IRONBARKUI_ABANDON"] = {
+    text = "Abandon \"%s\"?",
+    button1 = YES, button2 = NO,
+    OnAccept = function()
+        if C_QuestLog and C_QuestLog.AbandonQuest then C_QuestLog.AbandonQuest() elseif AbandonQuest then AbandonQuest() end
+    end,
+    timeout = 0, whileDead = true, hideOnEscape = true,
+}
+
+local function Abandon(questID, index, title)
+    if not SelectQuest(questID, index) then return end
+    if C_QuestLog and C_QuestLog.SetAbandonQuest then C_QuestLog.SetAbandonQuest() elseif SetAbandonQuest then SetAbandonQuest() end
+    StaticPopup_Show(StaticPopupDialogs["ABANDON_QUEST"] and "ABANDON_QUEST" or "IRONBARKUI_ABANDON", title)
+end
+
+-- right-click menus (Blizzard's context menu); false when this client has none
+local function Menu(self)
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then return false end
+    local kind, zone = self.kind, self.zone
+    local questID, index, title = self.questID, self.questIndex, self.questTitle
+    local key = questID or title
+    MenuUtil.CreateContextMenu(self, function(_, root)
+        if kind == "quest" then
+            root:CreateTitle(title or "Quest")
+            root:CreateButton("Open in quest log", function() OpenQuest(questID, index) end)
+            local c = Store("questObjCollapsed")
+            root:CreateButton(c[key] and "Show objectives" or "Hide objectives", function()
+                c[key] = (not c[key]) or nil
+                Queue()
+            end)
+            root:CreateButton("Stop tracking", function()
+                Store("questHidden")[key] = true
+                Queue()
+            end)
+            root:CreateButton("Link in chat", function() LinkQuest(questID, title) end)
+            if CanShare(questID, index) then
+                root:CreateButton("Share with party", function()
+                    if SelectQuest(questID, index) and QuestLogPushQuest then QuestLogPushQuest() end
+                end)
+            end
+            root:CreateDivider()
+            root:CreateButton("|cffff5555Abandon|r", function() Abandon(questID, index, title) end)
+        elseif kind == "zone" then
+            root:CreateTitle(zone or "Zone")
+            local pinned, closed = Store("questPinned"), Store("questZoneCollapsed")
+            root:CreateButton(pinned[zone] and "Unpin" or "Pin to top", function()
+                pinned[zone] = (not pinned[zone]) or nil
+                Queue()
+            end)
+            root:CreateButton(closed[zone] and "Expand" or "Collapse", function()
+                closed[zone] = (not closed[zone]) or nil
+                Queue()
+            end)
+        else
+            root:CreateTitle("Quests")
+            local hidden, n = Store("questHidden"), 0
+            for _ in pairs(hidden) do n = n + 1 end
+            if n > 0 then
+                root:CreateButton(("Track all again (%d hidden)"):format(n), function()
+                    wipe(hidden)
+                    Queue()
+                end)
+            end
+            root:CreateButton(ns.db.questSortLevel and "Sort: quest log order" or "Sort: by level", function()
+                ns.db.questSortLevel = not ns.db.questSortLevel
+                Queue()
+            end)
+            root:CreateButton("Collapse all zones", function()
+                local closed = Store("questZoneCollapsed")
+                for _, l in ipairs(lines) do
+                    if l:IsShown() and l.kind == "zone" and l.zone then closed[l.zone] = true end
+                end
+                Queue()
+            end)
+            root:CreateButton("Expand all zones", function()
+                wipe(Store("questZoneCollapsed"))
+                Queue()
+            end)
+        end
+    end)
+    return true
+end
+
 local function OnClick(self, button)
     local kind = self.kind
+    if button == "RightButton" and kind and Menu(self) then return end
     if kind == "title" then
         ns.db.questMinimized = not ns.db.questMinimized
     elseif kind == "zone" then
@@ -127,14 +253,8 @@ local function OnClick(self, button)
             local c = Store("questObjCollapsed")
             local key = self.questID or self.questTitle
             c[key] = (not c[key]) or nil
-        elseif not InCombatLockdown() then
-            if QuestMapFrame_OpenToQuestDetails and self.questID then
-                QuestMapFrame_OpenToQuestDetails(self.questID)
-            elseif QuestLog_SetSelection and QuestLogFrame then
-                ShowUIPanel(QuestLogFrame)
-                QuestLog_SetSelection(self.questIndex)
-                if QuestLog_Update then QuestLog_Update() end
-            end
+        else
+            OpenQuest(self.questID, self.questIndex)
         end
         return
     else
@@ -240,6 +360,16 @@ local function Draw()
     if not ns.db.questTracker then tracker:Hide() return end
 
     local zones, total = ReadQuestLog()
+    local stopped = Store("questHidden")
+    if next(stopped) then
+        for _, z in ipairs(zones) do
+            local keep = {}
+            for _, q in ipairs(z.quests) do
+                if not stopped[q.questID or q.title] then keep[#keep + 1] = q end
+            end
+            z.quests = keep
+        end
+    end
     SortZones(zones)
     local inInstance, kind = IsInInstance()
     local here = ns.db.questDungeon and inInstance and (kind == "party" or kind == "raid") and GetInstanceInfo()

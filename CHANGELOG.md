@@ -6,6 +6,9 @@
   fits. The cast bar, player/target and party row are now placed from the
   bottom edge instead of the screen's center, so scaling up never pushes them
   into the action bars. Existing users are offered the updated layout at login.
+- Quest tracker right-click menus: open, hide objectives, stop tracking,
+  link in chat, share and abandon on a quest; pin / collapse on a zone; track
+  all again, sort and collapse / expand all on the title.
 - Quest tracker scrolls with the mouse wheel when the list is taller than
   its window (it used to stop at "+N more").
 - Your HoT icons also show under your own frame, not just party frames.
