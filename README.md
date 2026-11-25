@@ -49,7 +49,9 @@ the addon.
   orange, utility gold); a mana regen spark for the 5 second rule.
 - **Buff & dispel reminders:** glowing icons on you, party and raid members for
   your buffs they're missing and debuffs you can remove (in their curse /
-  poison / magic / disease color). Click one to cast it. Out of combat only.
+  poison / magic / disease color). Click one to cast it. In combat too: each
+  icon's spot is fixed when the fight starts, bright while needed, hidden
+  while not (a hidden spot still casts if clicked), dim when the game won't say.
   - Druid: Mark of the Wild; Thorns on the tank and you
   - Priest: Fortitude; Divine Spirit on mana users; Inner Fire on you
   - Mage: Arcane Intellect on mana users; an armor on you
@@ -115,7 +117,8 @@ one bag window, chat polish, quest tracker, minimap buttons, meters.
 
 `/ibui help` lists every command. Slash: `/ibui apply`, `/ibui revert`. Single steps: `/ibui chatsetup`,
 `/ibui keybinds [undo]`, `/ibui arrange [undo]`. Support: `/ibui debug`,
-`/ibui layout` (re-apply just the layout), `/ibui bars`, `/ibui buffs test`, `/ibui meters` (show the meters any time,
+`/ibui layout` (re-apply just the layout), `/ibui bars`, `/ibui buffs test`, `/ibui probe` (40 seconds of
+notes on what the client shows about heals and auras, saved on /reload), `/ibui meters` (show the meters any time,
 with sample data if there's no fight yet; again to hide), `/ibui reset`.
 
 ## Testing vs. EllesmereUI

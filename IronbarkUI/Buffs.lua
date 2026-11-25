@@ -16,10 +16,10 @@
 --  to you. Rogue poisons are items, not spells, so they aren't tracked.
 --  Only buffs you have learned are checked. Dead/offline members are skipped.
 --
---  Aura data can be hidden from addons in combat on this client, so icons are
---  only shown out of combat (they hide when combat starts). Each icon is our
---  own secure spell button (click = cast that buff on that unit), configured
---  only out of combat; the party frames themselves are never touched.
+--  Each icon is our own secure spell button (click = cast that buff on that
+--  unit), configured only out of combat; the party frames themselves are never
+--  touched. In combat (see "Combat" below) the buttons sit in fixed slots and
+--  only their looks change; aura data the client hides then reads as "unknown".
 -------------------------------------------------------------------------------
 local _, ns = ...
 
@@ -121,29 +121,46 @@ local function Resolve()
     end
 end
 
--- Debuffs on unit that you can remove: { [type] = { icon } } (one per type).
--- Empty when debuff info is hidden (combat) or you have no dispels.
+-- does the client say auras are hidden from addons right now?
+local function AurasHidden()
+    local cs = C_Secrets
+    if not (cs and cs.ShouldAurasBeSecret) then return false end
+    local ok, secret = pcall(cs.ShouldAurasBeSecret)
+    return not ok or isSecret(secret) or secret == true
+end
+
+-- Debuffs on unit that you can remove: { [type] = { icon } } (one per type),
+-- and whether some couldn't be read (hidden in combat). Empty when you have
+-- no dispels.
 local function Dispellable(unit)
     local found = {}
-    if not (myDispels and next(myDispels) and C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return found end
-    if not UnitIsFriend("player", unit) then return found end
+    if not (myDispels and next(myDispels) and C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return found, false end
+    if not UnitIsFriend("player", unit) then return found, false end
+    local unknown = AurasHidden()
     for i = 1, 40 do
         local aura = C_UnitAuras.GetAuraDataByIndex(unit, i, "HARMFUL")
         if not aura then break end
         local kind = aura.dispelName
-        if kind and not isSecret(kind) and myDispels[kind] and not found[kind] then
+        if isSecret(kind) then
+            unknown = true
+        elseif kind and myDispels[kind] and not found[kind] then
             found[kind] = { icon = aura.icon }
         end
     end
-    return found
+    return found, unknown
 end
 
 -- true / false, or nil when the auras can't be read right now
 local function HasBuff(unit, names)
     if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return nil end
+    if AurasHidden() then return nil end
     for i = 1, 40 do
         local aura = C_UnitAuras.GetAuraDataByIndex(unit, i, "HELPFUL")
-        if not aura then return false end
+        if not aura then
+            -- in combat an empty list can mean "hidden" rather than "no buffs"
+            if i == 1 and InCombatLockdown() then return nil end
+            return false
+        end
         local name = aura.name
         if isSecret(name) then return nil end
         if names[name] then return true end
@@ -285,7 +302,7 @@ local function Icon(h, i)
     f:SetAttribute("type1", "spell")
     f:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
     f:SetScript("OnEnter", function(self)
-        if not self.spellID then return end
+        if not self.spellID or self:GetAlpha() == 0 then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetSpellByID(self.spellID)
         GameTooltip:AddLine("Click to cast on " .. (UnitName(self:GetAttribute("unit") or "") or "them"), 0.4, 1, 0.4)
@@ -318,15 +335,9 @@ local function HideAll()
     for _, h in pairs(holders) do h:Hide() end
 end
 
-local function Update()
-    if InCombatLockdown() then return end -- hidden at combat start; refreshed after
-    if not ns.db.buffReminders or not myBuffs or (#myBuffs == 0 and not next(myDispels or {})) then
-        HideAll()
-        return
-    end
-    local tankAssigned = GroupHasTank()
-    -- every frame that can show a person; missing ones are skipped (no gaps,
-    -- or ipairs would stop early and drop everything after a missing frame)
+-- every frame that can show a person; missing ones are skipped (no gaps,
+-- or ipairs would stop early and drop everything after a missing frame)
+local function Members()
     local members = {}
     local function add(f) if f then members[#members + 1] = f end end
     add(PlayerFrame) -- your own frame too, solo or grouped
@@ -339,15 +350,30 @@ local function Update()
         end
         for i = 1, 40 do add(_G["CompactRaidFrame" .. i]) end
     end
-    for _, m in ipairs(members) do
+    return members
+end
+
+-- same on-screen size as auras on the target frame, whatever the party
+-- frame's own scale
+local function FitHolder(h, m)
+    local ref = TargetFrame or UIParent
+    local ms = m:GetEffectiveScale()
+    if ms and ms > 0 then h:SetScale(ref:GetEffectiveScale() / ms) end
+end
+
+local function Update()
+    if InCombatLockdown() then return end -- combat has its own pass (below)
+    if not ns.db.buffReminders or not myBuffs or (#myBuffs == 0 and not next(myDispels or {})) then
+        HideAll()
+        return
+    end
+    local tankAssigned = GroupHasTank()
+    for _, m in ipairs(Members()) do
         if m then
             local unit = m.unit or m:GetAttribute("unit")
             local h = Holder(m)
-            -- same on-screen size as auras on the target frame, whatever the
-            -- party frame's own scale
-            local ref = TargetFrame or UIParent
-            local ms = m:GetEffectiveScale()
-            if ms and ms > 0 then h:SetScale(ref:GetEffectiveScale() / ms) end
+            FitHolder(h, m)
+            h.combat = nil
             local n = 0
             if unit and m:IsVisible() and UnitExists(unit) and UnitIsConnected(unit) and not UnitIsDeadOrGhost(unit) then
                 for _, b in ipairs(myBuffs) do
@@ -360,6 +386,8 @@ local function Update()
                         f.spellID = sid
                         f:SetAttribute("spell1", cast)
                         f:SetAttribute("unit", unit)
+                        f.slot = nil
+                        f:SetAlpha(1)
                         f:Show()
                         if ns.db.buffGlow then GlowOn(f, nil) else GlowOff(f) end
                     end
@@ -376,6 +404,8 @@ local function Update()
                     f.spellID = myDispels[kind].spellID
                     f:SetAttribute("spell1", myDispels[kind].cast)
                     f:SetAttribute("unit", unit)
+                    f.slot = nil
+                    f:SetAlpha(1)
                     f:Show()
                     GlowOn(f, c)
                 end
@@ -384,6 +414,124 @@ local function Update()
             h:SetShown(n > 0)
         end
     end
+end
+
+-------------------------------------------------------------------------------
+--  Combat. Secure buttons can't be shown, hidden or re-aimed once combat
+--  starts, so just before it does every member gets a full set in fixed slots:
+--  each buff they should have from you, then each dispel you know. From then
+--  on only looks change (always allowed): a slot is bright and glowing while
+--  it's needed, invisible while it isn't, and dim while the game is hiding
+--  that member's auras from addons. An invisible slot still casts if clicked.
+-------------------------------------------------------------------------------
+local KIND_ORDER = { "Magic", "Curse", "Poison", "Disease" }
+
+-- state: true = needed, false = not, nil = can't tell right now
+local function Paint(f, state, icon, color)
+    if state == false then
+        f:SetAlpha(0)
+        GlowOff(f)
+        return
+    end
+    f.tex:SetTexture(icon)
+    f.border:SetShown(color ~= nil)
+    if color then f.border:SetVertexColor(color[1], color[2], color[3]) end
+    f:SetAlpha(state and 1 or 0.35)
+    if state then GlowOn(f, color) else GlowOff(f) end
+end
+
+local function PaintCombat()
+    for _, h in pairs(holders) do
+        if h.combat then
+            local unit = h.unit
+            local alive = UnitExists(unit) and UnitIsConnected(unit) and not UnitIsDeadOrGhost(unit)
+            local found, unknown
+            for _, f in ipairs(h.icons) do
+                local s = f.slot
+                if s and not alive then
+                    Paint(f, false)
+                elseif s and s.buff then
+                    local state
+                    if s.buff.weapon then
+                        state = not GetWeaponEnchantInfo()
+                    else
+                        local has = HasBuff(unit, s.buff.names)
+                        if has ~= nil then state = not has end
+                    end
+                    Paint(f, state, s.icon)
+                elseif s then
+                    if not found then found, unknown = Dispellable(unit) end
+                    local hit
+                    for _, kind in ipairs(s.kinds) do
+                        if found[kind] then hit = kind break end
+                    end
+                    local state = false
+                    if hit then state = true elseif unknown then state = nil end
+                    Paint(f, state, hit and found[hit].icon or s.icon, DEBUFF_COLORS[hit or s.kinds[1]])
+                end
+            end
+        end
+    end
+end
+
+-- on PLAYER_REGEN_DISABLED: lockdown starts right after this event
+local function PrepareCombat()
+    if InCombatLockdown() then return end
+    if not (ns.db.buffReminders and ns.db.buffCombat) or not myBuffs
+        or (#myBuffs == 0 and not next(myDispels or {})) then
+        HideAll()
+        return
+    end
+    local tankAssigned = GroupHasTank()
+    for _, m in ipairs(Members()) do
+        local unit = m.unit or m:GetAttribute("unit")
+        local h = Holder(m)
+        FitHolder(h, m)
+        local n = 0
+        local function Slot(cast, sid, slot)
+            n = n + 1
+            local f = Icon(h, n)
+            f.spellID = sid
+            f.slot = slot
+            f:SetAttribute("spell1", cast)
+            f:SetAttribute("unit", unit)
+            f:Show()
+        end
+        if unit and m:IsVisible() and UnitExists(unit) then
+            for _, b in ipairs(myBuffs) do
+                local applies
+                if b.weapon then
+                    applies = UnitIsUnit(unit, "player")
+                else
+                    applies = Wants(unit, b.who, tankAssigned)
+                end
+                if applies then
+                    local cast, icon, sid = CastFor(unit, b)
+                    Slot(cast, sid, { buff = b, icon = icon })
+                end
+            end
+            -- one slot per dispel spell (Cleanse covers three debuff types)
+            local bySpell = {}
+            for _, kind in ipairs(KIND_ORDER) do
+                local d = myDispels and myDispels[kind]
+                if d then
+                    local s = bySpell[d.cast]
+                    if s then
+                        s.kinds[#s.kinds + 1] = kind
+                    else
+                        s = { kinds = { kind }, icon = C_Spell.GetSpellTexture(d.spellID) }
+                        bySpell[d.cast] = s
+                        Slot(d.cast, d.spellID, s)
+                    end
+                end
+            end
+        end
+        for k = n + 1, #h.icons do h.icons[k]:Hide() end
+        h.unit = unit
+        h.combat = n > 0
+        h:SetShown(n > 0)
+    end
+    pcall(PaintCombat)
 end
 
 -------------------------------------------------------------------------------
@@ -674,7 +822,7 @@ local function Queue()
     C_Timer.After(0.2, function()
         pending = false
         -- each step on its own: one failing must not stop the others
-        pcall(Update)
+        if InCombatLockdown() then pcall(PaintCombat) else pcall(Update) end
         pcall(HookPartyAuras)
         pcall(UpdateHots)
     end)
@@ -731,7 +879,7 @@ end
 local ev = CreateFrame("Frame")
 ev:SetScript("OnEvent", function(_, event, unit)
     if event == "SPELLS_CHANGED" or event == "LEARNED_SPELL_IN_TAB" then Resolve() ResolveHots() end
-    if event == "PLAYER_REGEN_DISABLED" then HideAll() return end
+    if event == "PLAYER_REGEN_DISABLED" then PrepareCombat() return end
     if event == "UNIT_AURA" and unit ~= "player"
         and not (unit and (unit:match("^party%d$") or unit:match("^raid%d+$"))) then return end
     Queue()

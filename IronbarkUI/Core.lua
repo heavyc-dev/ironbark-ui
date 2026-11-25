@@ -20,6 +20,7 @@ ns.defaults = {
     tooltipCombatHide = true,     -- combat: no friendly-unit / action button tooltips (Alt shows one)
     castBarAlways     = true,     -- empty cast bar frame stays on screen between casts
     buffReminders     = true,     -- missing-buff icons on you, party and raid frames
+    buffCombat        = true,     -- ...kept up (and clickable) in combat
     hotIcons          = true,     -- your HoTs under the left side of party frames
     combinedBags      = true,     -- one bag window
     chatPolish        = true,     -- master switch for every chat* below
@@ -145,6 +146,7 @@ local HELP = {
     { "/ibui chatsetup", "chat tabs: General, Combat Log, Social, World, Loot" },
     { "/ibui meters", "show / hide the meters now" },
     { "/ibui buffs test", "preview every buff reminder icon" },
+    { "/ibui probe", "support: 40s of notes on heals and auras, saved on /reload" },
     { "/ibui debug", "save diagnostics (then /reload)" },
     { "/ibui bars", "save what's on every action slot (then /reload)" },
     { "/ibui reset", "Ironbark's options back to defaults (keeps your saved copies)" },
@@ -170,6 +172,8 @@ SlashCmdList.IRONBARKUI = function(msg)
         StaticPopup_Show("IRONBARKUI_CHATSETUP")
     elseif cmd == "buffs" and arg == "test" then
         if ns.ToggleBuffTest then ns.ToggleBuffTest() end
+    elseif cmd == "probe" then
+        if ns.Probe then ns.Probe() end
     elseif cmd == "meters" then
         if ns.ToggleMeterTest then ns.ToggleMeterTest() else ns.Print("Meters aren't available on this client.") end
     elseif cmd == "arrange" then
