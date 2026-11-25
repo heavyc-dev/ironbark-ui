@@ -28,6 +28,35 @@ local active = {}     -- target name -> { [spell name] = { total, dur, start } }
 local overlays = {}   -- [health bar] = status bar
 local ticker
 
+-- support notes, kept in the saved settings (last 30 lines): what each HoT
+-- cast was understood as, and what got drawn for it on your own frame
+local function Log(fmt, ...)
+    local ok, line = pcall(string.format, fmt, ...)
+    if not ok then return end
+    local log = ns.db.hotLog
+    if type(log) ~= "table" then
+        log = {}
+        ns.db.hotLog = log
+    end
+    log[#log + 1] = ("%.1f %s"):format(GetTime(), line)
+    while #log > 30 do table.remove(log, 1) end
+end
+
+local function Snapshot()
+    local hb = PlayerFrame and (PlayerFrame.healthbar or PlayerFrame.healthBar)
+    local bar = hb and overlays[hb]
+    local fill = hb and hb.GetStatusBarTexture and hb:GetStatusBarTexture()
+    local names = {}
+    for who, list in pairs(active) do
+        for spell, a in pairs(list) do names[#names + 1] = who .. ":" .. spell .. "=" .. a.total .. "/" .. a.dur end
+    end
+    Log("draw: on=%s me=%s hb=%s fill=%s hbW=%s fillW=%s overlay=%s shown=%s visible=%s barW=%s active=[%s]",
+        tostring(ns.db.hotBars), tostring((UnitName("player"))), tostring(hb ~= nil), tostring(fill ~= nil),
+        tostring(hb and math.floor(hb:GetWidth())), tostring(fill and math.floor(fill:GetWidth())),
+        tostring(bar ~= nil), tostring(bar and bar:IsShown()), tostring(bar and bar:IsVisible()),
+        tostring(bar and math.floor(bar:GetWidth())), table.concat(names, ", "))
+end
+
 -- "…for 32 over 12 sec." / "…and another 98 over 21 sec." / "…of 45 damage over 15 sec."
 local function Parse(spellID)
     local desc = C_Spell.GetSpellDescription and C_Spell.GetSpellDescription(spellID)
@@ -138,7 +167,14 @@ local function Draw()
     end
 end
 
-local function SafeDraw() pcall(Draw) end
+local lastError
+local function SafeDraw()
+    local ok, err = pcall(Draw)
+    if not ok and err ~= lastError then
+        lastError = err
+        Log("draw error: %s", tostring(err))
+    end
+end
 
 local function Start()
     SafeDraw()
@@ -160,6 +196,7 @@ ev:SetScript("OnEvent", function(_, event, unit, a2, a3, a4)
             local target = a2
             if isSecret(target) or not target or target == "" then target = Name("player") end
             sentTo[spell] = target
+            Log("sent: %s (%s) at %s", spell, tostring(a4), tostring(target))
         end
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         -- unit, cast id, spell id
@@ -169,6 +206,10 @@ ev:SetScript("OnEvent", function(_, event, unit, a2, a3, a4)
         if not target then return end
         sentTo[spell] = nil
         local total, dur = Parse(a3)
+        local desc = C_Spell.GetSpellDescription and C_Spell.GetSpellDescription(a3)
+        Log("cast: %s (%s) at %s -> %s over %s | %s", spell, tostring(a3), tostring(target),
+            tostring(total), tostring(dur), isSecret(desc) and "secret" or tostring(desc):sub(1, 110))
+        C_Timer.After(0.6, function() pcall(Snapshot) end)
         if not total then return end
         active[target] = active[target] or {}
         active[target][spell] = { total = total, dur = dur, start = GetTime() }
