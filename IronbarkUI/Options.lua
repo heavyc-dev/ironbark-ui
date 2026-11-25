@@ -94,7 +94,7 @@ local function Build()
         "Glowing icons on you, party and raid frames for your buffs they're missing and debuffs you can remove (click to cast).",
         function() if ns.RefreshBuffReminders then ns.RefreshBuffReminders() end end)
     Checkbox("buffCombat", "Reminders in combat too",
-        "Keeps the buff and dispel icons clickable in combat: bright while needed, hidden while not, dim when there's no telling (the game hides auras in combat, so buffs go by what was missing at the pull and dispels stay dim). Their spots are fixed when combat starts, so a hidden spot still casts if you click it.",
+        "Keeps the buff and dispel icons clickable in combat: bright while needed, hidden while not, dim when there's no telling (the game hides auras in combat, so buffs go by what was missing at the pull; debuffs you can remove are drawn by the game itself on party frames, and sit dim in raids). Their spots are fixed when combat starts, so a hidden spot still casts if you click it.",
         function() if ns.RefreshBuffReminders then ns.RefreshBuffReminders() end end)
     Checkbox("hotIcons", "Your HoTs on party frames",
         "Your heal-over-time spells and shields (Rejuvenation, Regrowth, Renew, Power Word: Shield) under the left side of each teammate's frame, with a timer. Updates in combat.",

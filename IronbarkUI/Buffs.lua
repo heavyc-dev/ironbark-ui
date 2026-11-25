@@ -361,8 +361,11 @@ local function FitHolder(h, m)
     if ms and ms > 0 then h:SetScale(ref:GetEffectiveScale() / ms) end
 end
 
+local HideDispelEngines -- combat's debuff displays (below)
+
 local function Update()
     if InCombatLockdown() then return end -- combat has its own pass (below)
+    if HideDispelEngines then HideDispelEngines() end
     if not ns.db.buffReminders or not myBuffs or (#myBuffs == 0 and not next(myDispels or {})) then
         HideAll()
         return
@@ -426,9 +429,101 @@ end
 --
 --  This client hides every aura from addons for the whole fight, so "needed"
 --  can't be read then. Buffs go by what was missing at the pull, minus what
---  you have cast since; dispels can't be known at all and stay dim.
+--  you have cast since. Dispels are handed to the game's own aura display
+--  (an "AuraContainer", as for the HoT icons further down): one per dispel
+--  slot, told to draw debuffs of that slot's types on that unit. It still
+--  sees them in combat, so the debuff's icon appears right on top of our
+--  (then invisible) dispel button, and clicks fall through to the button.
+--  Party and your own frame only; in a raid, or if the display isn't
+--  available, the dispel buttons just sit dim.
 -------------------------------------------------------------------------------
 local KIND_ORDER = { "Magic", "Curse", "Poison", "Disease" }
+
+local dispelEngines = {} -- [button] = { [kinds key] = { host, container, unit } }
+local dispelEngineOK     -- nil = not tried, false = unavailable
+
+local function InitDispelButton(button, color)
+    pcall(button.SetMouseClickEnabled, button, false)
+    if button.SetMouseMotionEnabled then pcall(button.SetMouseMotionEnabled, button, false) end
+    button:SetSize(ICON, ICON)
+    local border = button:CreateTexture(nil, "BACKGROUND")
+    border:SetPoint("TOPLEFT", -2, 2)
+    border:SetPoint("BOTTOMRIGHT", 2, -2)
+    border:SetColorTexture(color[1], color[2], color[3], 1)
+    local icon = button:CreateTexture(nil, "ARTWORK")
+    icon:SetAllPoints(button)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    button:SetIcon(icon)
+end
+
+local function DispelEngine(f, kinds)
+    if dispelEngineOK == false then return nil end
+    local key = table.concat(kinds, ",")
+    dispelEngines[f] = dispelEngines[f] or {}
+    local e = dispelEngines[f][key]
+    if e then return e end
+    if C_AddOns and C_AddOns.LoadAddOn and not C_AddOns.IsAddOnLoaded("Blizzard_AuraContainer") then
+        pcall(C_AddOns.LoadAddOn, "Blizzard_AuraContainer")
+    end
+    local host = CreateFrame("Frame", nil, UIParent)
+    host:SetSize(ICON, ICON)
+    host:EnableMouse(false)
+    host:Hide()
+    local ok, c = pcall(CreateFrame, "AuraContainer", nil, host, "CustomAuraContainerTemplate")
+    if not ok or not c or not c.AddAuraGroup then
+        dispelEngineOK = false
+        return nil
+    end
+    c:SetPoint("TOPLEFT", host, "TOPLEFT")
+    c:SetSize(1, 1)
+    local anchorFn = c.SetFlowLayoutAnchorPoint or c.SetAuraLayoutAnchorPoint
+    if anchorFn then pcall(anchorFn, c, "TOPLEFT") end
+    local types = {}
+    for _, kind in ipairs(kinds) do types[kind] = true end
+    local color = DEBUFF_COLORS[kinds[1]] or { 1, 0, 0 }
+    local okGroup = pcall(c.AddAuraGroup, c, "dispel", "HARMFUL", {
+        maxFrameCount = 1,
+        candidateFilters = { includeDispelTypes = types },
+        initializeFrame = function(button) InitDispelButton(button, color) end,
+    })
+    if not okGroup then
+        dispelEngineOK = false
+        return nil
+    end
+    dispelEngineOK = true
+    e = { host = host, container = c }
+    dispelEngines[f][key] = e
+    return e
+end
+
+function HideDispelEngines()
+    for _, byKey in pairs(dispelEngines) do
+        for _, e in pairs(byKey) do e.host:Hide() end
+    end
+end
+
+-- out of combat: sit the display exactly on its dispel button
+local function PlaceDispelEngine(f, unit)
+    local s = f.slot
+    s.engine = nil
+    local x, y = f:GetLeft(), f:GetTop()
+    if not (x and y) then return end
+    local e = DispelEngine(f, s.kinds)
+    if not e then return end
+    local host = e.host
+    host:SetScale(f:GetEffectiveScale() / UIParent:GetEffectiveScale())
+    host:SetFrameStrata(f:GetFrameStrata())
+    host:SetFrameLevel(f:GetFrameLevel() + 5)
+    host:ClearAllPoints()
+    host:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y) -- same effective scale as the button
+    if e.unit ~= unit then
+        e.container:SetUnit(unit)
+        e.unit = unit
+    end
+    host:Show()
+    if e.container.UpdateAllAuras then e.container:UpdateAllAuras() end
+    s.engine = true
+end
 
 -- state: true = needed, false = not, nil = can't tell right now
 local function Paint(f, state, icon, color)
@@ -471,7 +566,8 @@ local function PaintCombat()
                         if found[kind] then hit = kind break end
                     end
                     local state = false
-                    if hit then state = true elseif unknown then state = nil end
+                    -- unreadable: the game's display on top of the slot shows it (or dim without one)
+                    if hit then state = true elseif unknown and not s.engine then state = nil end
                     Paint(f, state, hit and found[hit].icon or s.icon, DEBUFF_COLORS[hit or s.kinds[1]])
                 end
             end
@@ -488,6 +584,7 @@ local function PrepareCombat()
         return
     end
     local tankAssigned = GroupHasTank()
+    HideDispelEngines()
     for _, m in ipairs(Members()) do
         local unit = m.unit or m:GetAttribute("unit")
         local h = Holder(m)
@@ -542,6 +639,12 @@ local function PrepareCombat()
         h.unit = unit
         h.combat = n > 0
         h:SetShown(n > 0)
+        if n > 0 and not IsInRaid() then
+            for k = 1, n do
+                local f = h.icons[k]
+                if f.slot and f.slot.kinds then pcall(PlaceDispelEngine, f, unit) end
+            end
+        end
     end
     pcall(PaintCombat)
 end

@@ -52,7 +52,9 @@ the addon.
   poison / magic / disease color). Click one to cast it. In combat too: each
   icon's spot is fixed when the fight starts, bright while needed, hidden
   while not (a hidden spot still casts if clicked). The game hides auras in
-  combat, so buffs go by what was missing at the pull and dispel icons sit dim.
+  combat, so buffs go by what was missing at the pull; debuffs you can remove
+  are drawn by the game's own aura display on top of the dispel button (party
+  and your own frame; in raids the dispel buttons sit dim).
   - Druid: Mark of the Wild; Thorns on the tank and you
   - Priest: Fortitude; Divine Spirit on mana users; Inner Fire on you
   - Mage: Arcane Intellect on mana users; an armor on you
