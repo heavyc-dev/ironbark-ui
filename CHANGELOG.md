@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- UI scale slider (Options > Setup), 64% up to the biggest size your screen
+  fits. The cast bar, player/target and party row are now placed from the
+  bottom edge instead of the screen's center, so scaling up never pushes them
+  into the action bars. Existing users are offered the updated layout at login.
+
 ## 1.0.0
 
 First release.

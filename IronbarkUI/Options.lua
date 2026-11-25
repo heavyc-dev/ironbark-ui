@@ -36,8 +36,45 @@ local function Build()
         "Saves your current layout, keybinds, bars, chat tabs and game options, then applies Ironbark and reloads.")
     Button("Revert everything", function() StaticPopup_Show("IRONBARKUI_REVERTALL") end,
         "Puts back everything Ironbark changed, from the copy saved when you applied it.")
-    Checkbox("manageUIScale", "Use Ironbark's UI scale (0.64)",
-        "Set the game's UI scale when applying. Off: keep your own.")
+    Checkbox("manageUIScale", "Let Ironbark set the UI scale",
+        "Ironbark sets the game's UI scale to the slider below. Off: keep your own.")
+
+    -- UI scale: live once the layout is applied (it is the same layout at any
+    -- scale); before that it is simply what Apply will use. The top of the
+    -- slider is the biggest scale this screen fits without groups touching.
+    if Settings.CreateSlider and Settings.CreateSliderOptions then
+        local min, max = ns.MIN_UI_SCALE, ns.MaxUIScale()
+        ns.db.uiScale = ns.LayoutScale()
+        local scale = Settings.RegisterAddOnSetting(cat, "IRONBARKUI_uiScale", "uiScale",
+            ns.db, Settings.VarType.Number, "UI scale", ns.defaults.uiScale)
+        local pending, hinted
+        scale:SetValueChangedCallback(function()
+            if not (ns.db.manageUIScale and ns.db.revert) then return end -- used on Apply
+            if pending then return end
+            pending = true
+            -- wait for the drag to settle: rescaling moves the slider itself
+            C_Timer.After(0.4, function()
+                pending = nil
+                ns.ApplyUIScale()
+                if hinted then return end
+                hinted = true
+                if (ns.db.layoutVersion or 1) < ns.LAYOUT_VERSION then
+                    ns.Print("Your layout is from an older version: /ibui layout re-applies it so frames stay clear of each other at any scale.")
+                else
+                    ns.Print("UI scale set. /reload if anything looks out of place.")
+                end
+            end)
+        end)
+        if max > min then
+            local opts = Settings.CreateSliderOptions(min, max, 0.01)
+            if opts.SetLabelFormatter and MinimalSliderWithSteppersMixin then
+                opts:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right,
+                    function(v) return ("%d%%"):format(v * 100 + 0.5) end)
+            end
+            Settings.CreateSlider(cat, scale, opts,
+                "How big the whole interface is. Every part of the layout grows from its own screen edge, so nothing overlaps; the slider stops at the biggest size your screen fits. 64% is Ironbark's default.")
+        end
+    end
 
     Header("Frames")
     Checkbox("classColors", "Class-colored health",

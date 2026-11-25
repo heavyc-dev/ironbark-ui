@@ -38,7 +38,9 @@ the addon.
 - XP bar along the top in your class color. Minimap top-right, quest tracker
   under it, chat bottom-left, micro menu top-left with the bag bar tucked
   away to its right. Your buffs left of the minimap, clear of the XP bar.
-- UI scale 0.64.
+- UI scale 0.64 by default, with a slider in the options to make everything
+  bigger: each group grows from its own screen edge, so nothing overlaps, and
+  the slider stops at the biggest size your screen fits.
 
 ## What else it does
 

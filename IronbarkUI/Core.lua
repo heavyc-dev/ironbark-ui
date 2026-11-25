@@ -12,7 +12,8 @@ ns.LAYOUT_NAME = "Ironbark UI"
 -- simply how Ironbark behaves (kept as settings so code reads clearly).
 ns.defaults = {
     -- options panel
-    manageUIScale     = true,     -- apply the layout's UI scale (0.64)
+    manageUIScale     = true,     -- Ironbark sets the game's UI scale
+    uiScale           = 0.64,     -- that scale (slider; capped by ns.MaxUIScale)
     classColors       = true,     -- class-colored health on player/target/focus/party
     compactText       = true,     -- "961 | 100%" health/power text (mouseover + combat)
     tooltipCursor     = true,     -- tooltips follow the mouse
