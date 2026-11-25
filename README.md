@@ -109,8 +109,8 @@ the addon.
 ## Options
 
 Esc > Options > AddOns > Ironbark UI, or `/ibui`: Apply, Revert everything, UI
-scale, class colors, compact health text, tooltips follow mouse, hide tooltips in
-combat (Alt shows one), buff reminders,
+scale, class colors, compact health text, tooltips follow mouse, fewer tooltips in
+combat (friendly units and action buttons hide theirs; Alt shows one), buff reminders,
 one bag window, chat polish, quest tracker, minimap buttons, meters.
 
 `/ibui help` lists every command. Slash: `/ibui apply`, `/ibui revert`. Single steps: `/ibui chatsetup`,

@@ -86,8 +86,8 @@ local function Build()
         function() if ns.UpdateCastGhost then ns.UpdateCastGhost() end end)
     Checkbox("tooltipCursor", "Tooltips follow mouse",
         "Tooltips that normally sit in the bottom-right corner appear beside your cursor instead. Off: they stay in the corner, above the meters.")
-    Checkbox("tooltipCombatHide", "Hide tooltips in combat",
-        "No tooltips while you're in combat. Hold Alt while pointing at something to see its tooltip anyway.")
+    Checkbox("tooltipCombatHide", "Fewer tooltips in combat",
+        "In combat, no tooltips for friendly units (players, pets, NPCs and their frames) or action buttons. Enemies, items, loot, buffs and debuffs, the minimap and interface buttons keep theirs. Hold Alt to see a hidden one anyway.")
 
     Header("Party & raid")
     Checkbox("buffReminders", "Missing buff reminders",

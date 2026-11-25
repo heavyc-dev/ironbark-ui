@@ -6,6 +6,9 @@
   fits. The cast bar, player/target and party row are now placed from the
   bottom edge instead of the screen's center, so scaling up never pushes them
   into the action bars. Existing users are offered the updated layout at login.
+- Tooltips in combat: only friendly units and action buttons hide theirs now.
+  Enemies, items, loot, buffs and debuffs, minimap pins and interface buttons
+  show as usual.
 - Plays along with EllesmereUI's QoL modules: Ironbark's bag window stands down
   while EllesmereUI's bags are enabled, and the UI scale stays the one set here.
 
