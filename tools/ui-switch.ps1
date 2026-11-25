@@ -6,6 +6,7 @@
   .\tools\ui-switch.ps1 status
   .\tools\ui-switch.ps1 backup -Label baseline -IncludeAddOns
   .\tools\ui-switch.ps1 ironbark      # test Ironbark UI
+  .\tools\ui-switch.ps1 hybrid        # Ironbark look + EllesmereUI QoL and bags
   .\tools\ui-switch.ps1 ellesmere     # go back to exactly how things were
   .\tools\ui-switch.ps1 restore -Zip .\backups\2026-11-20_1130-baseline.zip
 

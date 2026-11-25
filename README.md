@@ -122,7 +122,9 @@ with sample data if there's no fight yet; again to hide), `/ibui reset`.
 
 `tools\ui-switch.ps1` (PowerShell, with WoW **fully closed**) backs up `WTF` and
 switches between the two: `status`, `backup -Label name [-IncludeAddOns]`,
-`ironbark`, `ellesmere`, `restore -Zip <file>`. Before switching back, run
+`ironbark`, `hybrid`, `ellesmere`, `restore -Zip <file>`. `hybrid` is Ironbark for
+the look with EllesmereUI's QoL modules and bags left on (Ironbark's own bag
+window stands down, and the UI scale stays Ironbark's). Before switching back, run
 **Revert everything** in game: Edit Mode layouts and some settings are stored on
 Blizzard's servers.
 

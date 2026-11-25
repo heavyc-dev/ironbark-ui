@@ -6,6 +6,8 @@
   fits. The cast bar, player/target and party row are now placed from the
   bottom edge instead of the screen's center, so scaling up never pushes them
   into the action bars. Existing users are offered the updated layout at login.
+- Plays along with EllesmereUI's QoL modules: Ironbark's bag window stands down
+  while EllesmereUI's bags are enabled, and the UI scale stays the one set here.
 
 ## 1.0.0
 
