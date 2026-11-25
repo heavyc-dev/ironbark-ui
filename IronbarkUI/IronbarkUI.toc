@@ -19,6 +19,7 @@ Probe.lua
 Nameplates.lua
 Chat.lua
 Quest.lua
+Gather.lua
 Minimap.lua
 Meters.lua
 Setup.lua

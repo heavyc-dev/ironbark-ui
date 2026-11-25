@@ -124,6 +124,9 @@ local function Build()
         "Grouped by zone under the minimap. Click a zone to collapse, Ctrl-click to pin, right-click a quest to hide its objectives.",
         function() if ns.RefreshQuest then ns.RefreshQuest() end end)
 
+    Checkbox("gatherPopups", "Gathering pop-ups",
+        "What you skin, mine, pick or fish flashes mid-screen like quest progress does: \"Light Leather +2 (14)\", the bracket being how many you now carry. Gathering skill-ups too.")
+
     Header("Minimap")
     Checkbox("minimapCollect", "Tuck addon buttons into one button",
         "Addon minimap buttons slide out from one button on the minimap's edge. Turning off needs /reload.",

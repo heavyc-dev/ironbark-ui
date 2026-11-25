@@ -26,6 +26,7 @@ ns.defaults = {
     chatPolish        = true,     -- master switch for every chat* below
     chatAutoHide      = true,     -- chat fades away 30s after the last activity that matters
     questTracker      = true,     -- Ironbark's own quest tracker
+    gatherPopups      = true,     -- "Light Leather +2 (14)" mid-screen when you gather
     minimapCollect    = true,     -- addon minimap buttons in one slide-out button
     meters            = true,     -- small damage + healing meters (instances / combat only)
     meterSession      = "overall", -- meters: "overall" (since reset) or "current" (this fight)

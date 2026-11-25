@@ -83,6 +83,9 @@ the addon.
   right-click a quest to hide its objectives; only dungeon quests inside
   dungeons; fades in combat. Questie's and Blizzard's tracker windows are hidden
   while it's on (their settings aren't touched).
+- **Gathering pop-ups:** what you skin, mine, pick or fish flashes mid-screen
+  the way quest progress does (`Light Leather +2 (14)`: gained, and how many
+  you now carry), and so do gathering skill-ups (`Skinning: 76`).
 - **Minimap:** addon buttons tucked into one button that slides them out.
 - **Meters:** two small windows at the bottom-right framed in WoW Forever's
   own bronze HUD line (the micro menu's box), Healing over Damage. Top 5 with
@@ -113,7 +116,7 @@ the addon.
 Esc > Options > AddOns > Ironbark UI, or `/ibui`: Apply, Revert everything, UI
 scale, class colors, compact health text, tooltips follow mouse, fewer tooltips in
 combat (friendly units and action buttons hide theirs; Alt shows one), buff reminders,
-one bag window, chat polish, quest tracker, minimap buttons, meters.
+one bag window, chat polish, quest tracker, gathering pop-ups, minimap buttons, meters.
 
 `/ibui help` lists every command. Slash: `/ibui apply`, `/ibui revert`. Single steps: `/ibui chatsetup`,
 `/ibui keybinds [undo]`, `/ibui arrange [undo]`. Support: `/ibui debug`,
