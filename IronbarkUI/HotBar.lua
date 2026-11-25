@@ -42,6 +42,11 @@ local function Log(fmt, ...)
     while #log > 30 do table.remove(log, 1) end
 end
 
+local function N(v)
+    if v == nil or isSecret(v) then return tostring(v ~= nil and "hidden" or nil) end
+    return tostring(math.floor(v))
+end
+
 local function Snapshot()
     local hb = PlayerFrame and (PlayerFrame.healthbar or PlayerFrame.healthBar)
     local bar = hb and overlays[hb]
@@ -52,9 +57,9 @@ local function Snapshot()
     end
     Log("draw: on=%s me=%s hb=%s fill=%s hbW=%s fillW=%s overlay=%s shown=%s visible=%s barW=%s active=[%s]",
         tostring(ns.db.hotBars), tostring((UnitName("player"))), tostring(hb ~= nil), tostring(fill ~= nil),
-        tostring(hb and math.floor(hb:GetWidth())), tostring(fill and math.floor(fill:GetWidth())),
+        N(hb and hb:GetWidth()), N(fill and fill:GetWidth()),
         tostring(bar ~= nil), tostring(bar and bar:IsShown()), tostring(bar and bar:IsVisible()),
-        tostring(bar and math.floor(bar:GetWidth())), table.concat(names, ", "))
+        N(bar and bar:GetWidth()), table.concat(names, ", "))
 end
 
 -- "…for 32 over 12 sec." / "…and another 98 over 21 sec." / "…of 45 damage over 15 sec."
@@ -72,9 +77,36 @@ local function Name(unit)
     if ok and name and not isSecret(name) then return name end
 end
 
+-- Which entry of `active` is this unit? A cast names its target the way the
+-- game displays it, which isn't always what UnitName gives (this client has
+-- "First Last" names; elsewhere a realm gets tacked on). So: an exact match on
+-- any spelling the game has for the unit, else an entry that starts with the
+-- unit's name followed by a space or a dash.
+local function Key(unit)
+    local ok, name, realm = pcall(UnitName, unit)
+    if not ok or not name or isSecret(name) then return nil end
+    if active[name] then return name end
+    local spellings = {}
+    if realm and not isSecret(realm) and realm ~= "" then
+        spellings[#spellings + 1] = name .. "-" .. realm
+        spellings[#spellings + 1] = name .. " " .. realm
+    end
+    for _, full in ipairs({ true, false }) do
+        local ok2, n = pcall(GetUnitName, unit, full)
+        if ok2 and n and not isSecret(n) then spellings[#spellings + 1] = n end
+    end
+    for _, s in ipairs(spellings) do
+        if active[s] then return s end
+    end
+    for key in pairs(active) do
+        local nextChar = key:sub(#name + 1, #name + 1)
+        if key:sub(1, #name) == name and (nextChar == " " or nextChar == "-") then return key end
+    end
+end
+
 -- healing still to come from your HoTs on this unit (0 = none)
 local function Remaining(unit)
-    local name = Name(unit)
+    local name = Key(unit)
     local list = name and active[name]
     if not list then return 0 end
     local now, sum = GetTime(), 0
