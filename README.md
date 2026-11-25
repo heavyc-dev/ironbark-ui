@@ -67,8 +67,8 @@ the addon.
   - Dispels: druid (curse, poison), priest (magic, disease), paladin (magic,
     poison, disease), shaman (poison, disease), mage (curse)
 - **Your HoTs and shields:** Rejuvenation, Regrowth, Renew and Power Word:
-  Shield you've cast show under the left side of each teammate's frame with a
-  timer sweep, in combat too.
+  Shield you've cast show under the left side of your own and each teammate's
+  frame with a timer sweep, in combat too.
 - **HoT healing on health bars:** a lighter green stretch past the end of
   someone's health shows what your Rejuvenation, Regrowth or Renew still has
   to heal, stopping at full. Counted from your own casts (works in combat);

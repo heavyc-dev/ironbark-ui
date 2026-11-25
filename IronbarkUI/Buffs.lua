@@ -716,7 +716,7 @@ if type(PartyMemberFrame_RefreshBuffs) == "function" then
 end
 
 -------------------------------------------------------------------------------
---  Your HoTs on teammates: under the left side of each classic party frame
+--  Your HoTs: under the left side of your own frame and each classic party frame
 --  (mirroring the reminders on the right), with a timer sweep. Display only,
 --  so they keep updating in combat. Asked for by name with the PLAYER filter
 --  (= cast by you), which works in combat; timers only when readable.
@@ -859,10 +859,18 @@ local function EngineFor(m)
     return e
 end
 
+-- the frames that get HoT icons: your own, then each party member's
+local function HotFrames()
+    local list = {}
+    if PlayerFrame and PlayerFrame.unit then list[#list + 1] = PlayerFrame end
+    for _, m in ipairs(ns.ClassicPartyMembers and ns.ClassicPartyMembers() or {}) do list[#list + 1] = m end
+    return list
+end
+
 -- out of combat: put each host under its frame's left side and bind its unit
 local function PlaceEngineHots()
     if InCombatLockdown() then return end
-    for _, m in ipairs(ns.ClassicPartyMembers and ns.ClassicPartyMembers() or {}) do
+    for _, m in ipairs(HotFrames()) do
         local e = EngineFor(m)
         if not e then return end
         local anchor = m.manabar or m
@@ -893,7 +901,7 @@ local function UpdateHots()
         PlaceEngineHots()
         if engineOK then return end -- the game draws them from here on
     end
-    local list = ns.ClassicPartyMembers and ns.ClassicPartyMembers() or {}
+    local list = HotFrames()
     local on = ns.db.hotIcons and myHots and #myHots > 0 and C_UnitAuras and C_UnitAuras.GetAuraDataBySpellName
     for _, m in ipairs(list) do
         local unit = m.unit
@@ -934,7 +942,7 @@ do
     hotEv:SetScript("OnEvent", function(_, event, unit)
         if event == "UNIT_SPELLCAST_SUCCEEDED" then
             if unit == "player" then Soon() end
-        elseif unit and unit:match("^party%d$") then
+        elseif unit and (unit == "player" or unit:match("^party%d$")) then
             pcall(UpdateHots)
         end
     end)
