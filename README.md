@@ -86,7 +86,7 @@ the addon.
   clickable links, sticky whispers, Up/Down history, spam filter, and loot from
   your group only.
 - **Quest tracker:** Ironbark's own, from your quest log, grouped by zone.
-  Background on hover; click to collapse, Ctrl-click a zone to pin it,
+  Background on hover; mouse wheel scrolls a long list; click to collapse, Ctrl-click a zone to pin it,
   right-click a quest to hide its objectives; only dungeon quests inside
   dungeons; fades in combat. Questie's and Blizzard's tracker windows are hidden
   while it's on (their settings aren't touched).

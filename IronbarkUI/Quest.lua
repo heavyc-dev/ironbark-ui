@@ -175,9 +175,37 @@ local function Line(i)
     return l
 end
 
--- one line; returns its height
-local function Set(i, y, indent, font, text, r, g, b, right, rightColor, data)
+-- Scrolling: the "Quests" title stays put; everything under it lives on
+-- `body`, a sheet as tall as the whole list, seen through `view` (a window
+-- that cuts off what doesn't fit). The mouse wheel slides the sheet.
+local view, body, thumb
+local scroll, bodyHeight, viewHeight = 0, 0, 0
+
+local function ApplyScroll()
+    if not body then return end
+    local max = math.max(0, bodyHeight - viewHeight)
+    scroll = math.max(0, math.min(scroll, max))
+    body:ClearAllPoints()
+    body:SetPoint("TOPLEFT", view, "TOPLEFT", 0, scroll)
+    body:SetPoint("TOPRIGHT", view, "TOPRIGHT", 0, scroll)
+    tracker:EnableMouseWheel(max > 0) -- otherwise the wheel keeps zooming the camera
+    if max > 0 and viewHeight > 0 then
+        -- a slim marker on the right edge: where you are in the list
+        local h = math.max(16, viewHeight * viewHeight / bodyHeight)
+        thumb:SetHeight(h)
+        thumb:ClearAllPoints()
+        thumb:SetPoint("TOPRIGHT", view, "TOPRIGHT", -3, -(viewHeight - h) * scroll / max)
+        thumb:Show()
+    else
+        thumb:Hide()
+    end
+end
+
+-- one line on `parent` (the tracker for the title, the sheet for the rest);
+-- returns its height
+local function Set(parent, i, y, indent, font, text, r, g, b, right, rightColor, data)
     local l = Line(i)
+    if l:GetParent() ~= parent then l:SetParent(parent) end
     l.text:SetFontObject(font)
     l.right:SetFontObject(font)
     l.right:SetText(right or "")
@@ -188,8 +216,8 @@ local function Set(i, y, indent, font, text, r, g, b, right, rightColor, data)
     l.text:SetText(text)
     l.text:SetTextColor(r, g, b)
     l:ClearAllPoints()
-    l:SetPoint("TOPLEFT", tracker, "TOPLEFT", PAD + indent, -y)
-    l:SetPoint("TOPRIGHT", tracker, "TOPRIGHT", -PAD, -y)
+    l:SetPoint("TOPLEFT", parent, "TOPLEFT", PAD + indent, -y)
+    l:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -PAD, -y)
     local h = math.max(l.text:GetStringHeight(), 12)
     l:SetHeight(h)
     l.kind = data and data.kind or nil
@@ -218,47 +246,41 @@ local function Draw()
     local zoneCollapsed, objCollapsed = Store("questZoneCollapsed"), Store("questObjCollapsed")
     local pinned = Store("questPinned")
 
-    local i, y, hidden = 0, PAD, 0
+    local i = 0
     local maxQuests = MAX_QUESTS or C_QuestLog and C_QuestLog.GetMaxNumQuestsCanAccept and C_QuestLog.GetMaxNumQuestsCanAccept() or 20
     i = i + 1
-    y = y + Set(i, y, 0, GameFontNormal, ("%s Quests"):format(ns.db.questMinimized and "+" or "-"),
+    local top = PAD + Set(tracker, i, PAD, 0, GameFontNormal, ("%s Quests"):format(ns.db.questMinimized and "+" or "-"),
         1, 0.82, 0, ("%d/%d"):format(total, maxQuests), { 0.8, 0.8, 0.8 }, { kind = "title" })
 
+    -- the list itself, on the sheet (y counts from the sheet's top)
+    local y = 0
     if not ns.db.questMinimized then
         for _, z in ipairs(zones) do
             if #z.quests > 0 and (not here or z.zone == here) then
-                if y > MAX_HEIGHT then
-                    hidden = hidden + #z.quests
-                else
-                    y = y + ZONE_GAP
-                    local closed = zoneCollapsed[z.zone]
-                    local label = (closed and "+ " or "- ") .. z.zone
-                    local pin = pinned[z.zone] and "pinned" or (closed and tostring(#z.quests) or nil)
-                    i = i + 1
-                    y = y + Set(i, y, 0, GameFontNormalSmall, label,
-                        ZONE_COLOR[1], ZONE_COLOR[2], ZONE_COLOR[3], pin, { 0.6, 0.6, 0.6 },
-                        { kind = "zone", zone = z.zone }) + 2 -- room for the divider
-                    if not closed then
-                        for _, q in ipairs(z.quests) do
-                            if y > MAX_HEIGHT then
-                                hidden = hidden + 1
-                            else
-                                local c = GetQuestDifficultyColor and GetQuestDifficultyColor(q.level)
-                                    or { r = 1, g = 1, b = 1 }
-                                local title = (ns.db.questLevels and q.level > 0)
-                                    and ("[" .. q.level .. "] " .. q.title) or q.title
-                                local turnIn = (ns.db.questCollapse and q.complete) and "(Turn in)" or nil
-                                i = i + 1
-                                y = y + Set(i, y, INDENT_QUEST, GameFontNormalSmall, title, c.r, c.g, c.b,
-                                    turnIn, nil, { kind = "quest", index = q.index, questID = q.questID, title = q.title })
-                                if not turnIn and not objCollapsed[q.questID or q.title] then
-                                    for _, o in ipairs(q.objectives) do
-                                        if o.text and not o.done then
-                                            i = i + 1
-                                            y = y + Set(i, y, INDENT_OBJ, GameFontHighlightSmall, o.text,
-                                                0.85, 0.85, 0.85)
-                                        end
-                                    end
+                y = y + ZONE_GAP
+                local closed = zoneCollapsed[z.zone]
+                local label = (closed and "+ " or "- ") .. z.zone
+                local pin = pinned[z.zone] and "pinned" or (closed and tostring(#z.quests) or nil)
+                i = i + 1
+                y = y + Set(body, i, y, 0, GameFontNormalSmall, label,
+                    ZONE_COLOR[1], ZONE_COLOR[2], ZONE_COLOR[3], pin, { 0.6, 0.6, 0.6 },
+                    { kind = "zone", zone = z.zone }) + 2 -- room for the divider
+                if not closed then
+                    for _, q in ipairs(z.quests) do
+                        local c = GetQuestDifficultyColor and GetQuestDifficultyColor(q.level)
+                            or { r = 1, g = 1, b = 1 }
+                        local title = (ns.db.questLevels and q.level > 0)
+                            and ("[" .. q.level .. "] " .. q.title) or q.title
+                        local turnIn = (ns.db.questCollapse and q.complete) and "(Turn in)" or nil
+                        i = i + 1
+                        y = y + Set(body, i, y, INDENT_QUEST, GameFontNormalSmall, title, c.r, c.g, c.b,
+                            turnIn, nil, { kind = "quest", index = q.index, questID = q.questID, title = q.title })
+                        if not turnIn and not objCollapsed[q.questID or q.title] then
+                            for _, o in ipairs(q.objectives) do
+                                if o.text and not o.done then
+                                    i = i + 1
+                                    y = y + Set(body, i, y, INDENT_OBJ, GameFontHighlightSmall, o.text,
+                                        0.85, 0.85, 0.85)
                                 end
                             end
                         end
@@ -266,13 +288,19 @@ local function Draw()
                 end
             end
         end
-        if hidden > 0 then
-            i = i + 1
-            y = y + Set(i, y, INDENT_QUEST, GameFontDisableSmall, ("+%d more"):format(hidden), 0.6, 0.6, 0.6)
-        end
     end
     for k = i + 1, #lines do lines[k]:Hide() end
-    tracker:SetHeight(y + PAD)
+
+    -- as tall as the list, up to MAX_HEIGHT; past that it scrolls
+    bodyHeight = y
+    viewHeight = math.max(0, math.min(bodyHeight, MAX_HEIGHT - top - PAD))
+    body:SetHeight(math.max(1, bodyHeight))
+    view:ClearAllPoints()
+    view:SetPoint("TOPLEFT", tracker, "TOPLEFT", 0, -top)
+    view:SetPoint("TOPRIGHT", tracker, "TOPRIGHT", 0, -top)
+    view:SetHeight(math.max(1, viewHeight))
+    tracker:SetHeight(top + viewHeight + PAD)
+    ApplyScroll()
     tracker:Show()
 end
 
@@ -356,6 +384,18 @@ local function Build()
     bg:SetBackdropColor(0.05, 0.05, 0.05, 0.85)
     bg:SetBackdropBorderColor(0.6, 0.6, 0.6, 1)
     bg:SetAlpha(0)
+
+    view = CreateFrame("Frame", nil, tracker)
+    view:SetClipsChildren(true)
+    body = CreateFrame("Frame", nil, view)
+    thumb = tracker:CreateTexture(nil, "OVERLAY")
+    thumb:SetColorTexture(1, 1, 1, 0.35)
+    thumb:SetWidth(2)
+    thumb:Hide()
+    tracker:SetScript("OnMouseWheel", function(_, delta)
+        scroll = scroll - delta * 36
+        ApplyScroll()
+    end)
 end
 
 function ns.RefreshQuest()
