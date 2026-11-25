@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 - UI scale slider (Options > Setup), 64% up to the biggest size your screen
   fits. The cast bar, player/target and party row are now placed from the
