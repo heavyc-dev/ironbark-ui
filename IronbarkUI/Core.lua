@@ -22,6 +22,7 @@ ns.defaults = {
     buffReminders     = true,     -- missing-buff icons on you, party and raid frames
     buffCombat        = true,     -- ...kept up (and clickable) in combat
     hotIcons          = true,     -- your HoTs under the left side of party frames
+    hotBars           = true,     -- healing your HoTs still owe, drawn past the end of health bars
     combinedBags      = true,     -- one bag window
     chatPolish        = true,     -- master switch for every chat* below
     chatAutoHide      = true,     -- chat fades away 30s after the last activity that matters

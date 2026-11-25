@@ -51,7 +51,8 @@ the addon.
   your buffs they're missing and debuffs you can remove (in their curse /
   poison / magic / disease color). Click one to cast it. In combat too: each
   icon's spot is fixed when the fight starts, bright while needed, hidden
-  while not (a hidden spot still casts if clicked), dim when the game won't say.
+  while not (a hidden spot still casts if clicked). The game hides auras in
+  combat, so buffs go by what was missing at the pull and dispel icons sit dim.
   - Druid: Mark of the Wild; Thorns on the tank and you
   - Priest: Fortitude; Divine Spirit on mana users; Inner Fire on you
   - Mage: Arcane Intellect on mana users; an armor on you
@@ -66,6 +67,10 @@ the addon.
 - **Your HoTs and shields:** Rejuvenation, Regrowth, Renew and Power Word:
   Shield you've cast show under the left side of each teammate's frame with a
   timer sweep, in combat too.
+- **HoT healing on health bars:** a lighter green stretch past the end of
+  someone's health shows what your Rejuvenation, Regrowth or Renew still has
+  to heal, stopping at full. Counted from your own casts (works in combat);
+  other healers' HoTs aren't included.
 - **Game options:** auto loot on; hold a key to keep casting its spell.
 - **Action buttons:** grey keybind text; the whole icon turns red when out of
   range.

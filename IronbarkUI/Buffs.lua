@@ -421,8 +421,12 @@ end
 --  starts, so just before it does every member gets a full set in fixed slots:
 --  each buff they should have from you, then each dispel you know. From then
 --  on only looks change (always allowed): a slot is bright and glowing while
---  it's needed, invisible while it isn't, and dim while the game is hiding
---  that member's auras from addons. An invisible slot still casts if clicked.
+--  it's needed, invisible while it isn't, and dim when there is no telling.
+--  An invisible slot still casts if clicked.
+--
+--  This client hides every aura from addons for the whole fight, so "needed"
+--  can't be read then. Buffs go by what was missing at the pull, minus what
+--  you have cast since; dispels can't be known at all and stay dim.
 -------------------------------------------------------------------------------
 local KIND_ORDER = { "Magic", "Curse", "Poison", "Disease" }
 
@@ -458,6 +462,7 @@ local function PaintCombat()
                         local has = HasBuff(unit, s.buff.names)
                         if has ~= nil then state = not has end
                     end
+                    if state == nil then state = s.missing end -- as of the pull
                     Paint(f, state, s.icon)
                 elseif s then
                     if not found then found, unknown = Dispellable(unit) end
@@ -507,7 +512,14 @@ local function PrepareCombat()
                 end
                 if applies then
                     local cast, icon, sid = CastFor(unit, b)
-                    Slot(cast, sid, { buff = b, icon = icon })
+                    local missing -- nil = couldn't tell
+                    if b.weapon then
+                        missing = not GetWeaponEnchantInfo()
+                    else
+                        local has = HasBuff(unit, b.names)
+                        if has ~= nil then missing = not has end
+                    end
+                    Slot(cast, sid, { buff = b, icon = icon, cast = cast, missing = missing })
                 end
             end
             -- one slot per dispel spell (Cleanse covers three debuff types)
@@ -815,6 +827,27 @@ do
     end)
 end
 
+-- you cast one of your buffs in combat: that slot is done. A group version
+-- (not the slot's own spell) covers everyone.
+local buffSentTo = {}
+local function OnBuffCast(spell)
+    local target = buffSentTo[spell]
+    buffSentTo[spell] = nil
+    for _, h in pairs(holders) do
+        if h.combat then
+            local ok, name = pcall(UnitName, h.unit)
+            local same = ok and name and not isSecret(name) and name == target
+            for _, f in ipairs(h.icons) do
+                local s = f.slot
+                if s and s.buff and (s.buff.names and s.buff.names[spell] or s.cast == spell)
+                    and (same or s.cast ~= spell) then
+                    s.missing = false
+                end
+            end
+        end
+    end
+end
+
 local pending = false
 local function Queue()
     if pending then return end
@@ -877,7 +910,22 @@ function ns.BuffStats()
 end
 
 local ev = CreateFrame("Frame")
-ev:SetScript("OnEvent", function(_, event, unit)
+ev:SetScript("OnEvent", function(_, event, unit, a2, a3, a4)
+    if event == "UNIT_SPELLCAST_SENT" or event == "UNIT_SPELLCAST_SUCCEEDED" then
+        if unit ~= "player" or not InCombatLockdown() then return end
+        local id = event == "UNIT_SPELLCAST_SENT" and a4 or a3
+        if not id or isSecret(id) then return end
+        local spell = C_Spell.GetSpellName(id)
+        if not spell then return end
+        if event == "UNIT_SPELLCAST_SENT" then
+            local target = a2
+            if isSecret(target) or not target or target == "" then target = UnitName("player") end
+            buffSentTo[spell] = target
+            return
+        end
+        if buffSentTo[spell] == nil then return end
+        pcall(OnBuffCast, spell)
+    end
     if event == "SPELLS_CHANGED" or event == "LEARNED_SPELL_IN_TAB" then Resolve() ResolveHots() end
     if event == "PLAYER_REGEN_DISABLED" then PrepareCombat() return end
     if event == "UNIT_AURA" and unit ~= "player"
@@ -891,7 +939,8 @@ ns.OnLogin(function()
     ResolveHots()
     for _, e in ipairs({ "UNIT_AURA", "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD",
         "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "SPELLS_CHANGED", "UNIT_CONNECTION",
-        "UNIT_FLAGS", "PLAYER_ROLES_ASSIGNED", "UNIT_INVENTORY_CHANGED" }) do
+        "UNIT_FLAGS", "PLAYER_ROLES_ASSIGNED", "UNIT_INVENTORY_CHANGED",
+        "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
     if CompactPartyFrame then CompactPartyFrame:HookScript("OnShow", Queue) end

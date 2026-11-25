@@ -94,11 +94,15 @@ local function Build()
         "Glowing icons on you, party and raid frames for your buffs they're missing and debuffs you can remove (click to cast).",
         function() if ns.RefreshBuffReminders then ns.RefreshBuffReminders() end end)
     Checkbox("buffCombat", "Reminders in combat too",
-        "Keeps the buff and dispel icons clickable in combat: bright while needed, hidden while not, dim when the game won't say. Their spots are fixed when combat starts, so a hidden spot still casts if you click it.",
+        "Keeps the buff and dispel icons clickable in combat: bright while needed, hidden while not, dim when there's no telling (the game hides auras in combat, so buffs go by what was missing at the pull and dispels stay dim). Their spots are fixed when combat starts, so a hidden spot still casts if you click it.",
         function() if ns.RefreshBuffReminders then ns.RefreshBuffReminders() end end)
     Checkbox("hotIcons", "Your HoTs on party frames",
         "Your heal-over-time spells and shields (Rejuvenation, Regrowth, Renew, Power Word: Shield) under the left side of each teammate's frame, with a timer. Updates in combat.",
         function() if ns.RefreshHots then ns.RefreshHots() end end)
+
+    Checkbox("hotBars", "HoT healing on health bars",
+        "A lighter green stretch past the end of someone's health: what your Rejuvenation, Regrowth or Renew still has to heal them, stopping at full. On your own, target, party and raid frames. Works from your own casts, so other healers' HoTs aren't included.",
+        function() if ns.RefreshHotBars then ns.RefreshHotBars() end end)
 
     Header("Bags")
     Checkbox("combinedBags", "One bag window",

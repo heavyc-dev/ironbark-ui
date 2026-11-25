@@ -6,6 +6,8 @@
   fits. The cast bar, player/target and party row are now placed from the
   bottom edge instead of the screen's center, so scaling up never pushes them
   into the action bars. Existing users are offered the updated layout at login.
+- HoT healing on health bars: what your HoTs still have to heal, drawn past
+  the end of the health fill on your, target, party and raid frames.
 - Gathering pop-ups: skinned, mined, picked and fished items flash mid-screen
   like quest progress, with how many you now carry; gathering skill-ups too.
 - Buff and dispel reminder icons stay up and clickable in combat (new switch,
