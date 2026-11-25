@@ -190,6 +190,11 @@ local function Wants(unit, who, tankAssigned)
     end
 end
 
+-- What each unit had the last time its buffs could be read (out of combat):
+-- lastHad[unit][buff's spell] = true / false. Auras are already hidden by the
+-- time combat is announced, so the combat icons start from this.
+local lastHad = {}
+
 -- Is this buff missing on unit? (weapon imbues: no main-hand enchant on you)
 local function Missing(unit, b, tankAssigned)
     if b.weapon then
@@ -197,7 +202,13 @@ local function Missing(unit, b, tankAssigned)
         local has = GetWeaponEnchantInfo()
         return not has
     end
-    return Wants(unit, b.who, tankAssigned) and HasBuff(unit, b.names) == false
+    if not Wants(unit, b.who, tankAssigned) then return false end
+    local has = HasBuff(unit, b.names)
+    if has ~= nil and b.cast then
+        lastHad[unit] = lastHad[unit] or {}
+        lastHad[unit][b.cast] = has
+    end
+    return has == false
 end
 
 -- what the icon casts on unit: the mana version for mana users (Wisdom)
@@ -424,7 +435,8 @@ end
 --  starts, so just before it does every member gets a full set in fixed slots:
 --  each buff they should have from you, then each dispel you know. From then
 --  on only looks change (always allowed): a slot is bright and glowing while
---  it's needed, invisible while it isn't, and dim when there is no telling.
+--  it's needed, invisible while it isn't (dispel slots: dim when there is no
+--  telling).
 --  An invisible slot still casts if clicked.
 --
 --  This client hides every aura from addons for the whole fight, so "needed"
@@ -609,11 +621,14 @@ local function PrepareCombat()
                 end
                 if applies then
                     local cast, icon, sid = CastFor(unit, b)
-                    local missing -- nil = couldn't tell
+                    -- unreadable here (combat is already on): go by the last
+                    -- out-of-combat look; never seen = assume they have it
+                    local missing = false
                     if b.weapon then
                         missing = not GetWeaponEnchantInfo()
                     else
                         local has = HasBuff(unit, b.names)
+                        if has == nil then has = lastHad[unit] and lastHad[unit][b.cast] end
                         if has ~= nil then missing = not has end
                     end
                     Slot(cast, sid, { buff = b, icon = icon, cast = cast, missing = missing })
@@ -1030,6 +1045,7 @@ ev:SetScript("OnEvent", function(_, event, unit, a2, a3, a4)
         pcall(OnBuffCast, spell)
     end
     if event == "SPELLS_CHANGED" or event == "LEARNED_SPELL_IN_TAB" then Resolve() ResolveHots() end
+    if event == "GROUP_ROSTER_UPDATE" and not InCombatLockdown() then wipe(lastHad) end
     if event == "PLAYER_REGEN_DISABLED" then PrepareCombat() return end
     if event == "UNIT_AURA" and unit ~= "player"
         and not (unit and (unit:match("^party%d$") or unit:match("^raid%d+$"))) then return end
