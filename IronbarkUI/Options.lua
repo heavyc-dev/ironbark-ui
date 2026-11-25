@@ -99,7 +99,7 @@ local function Build()
 
     Header("Bags")
     Checkbox("combinedBags", "One bag window",
-        "All bags in one window with a category sort and a Sections view. Turning off needs /reload.",
+        "All bags in one window with a category sort and a Sections view. Stands down while EllesmereUI's bags are enabled. Turning off needs /reload.",
         function() if ns.RefreshBags then ns.RefreshBags() end end)
 
     Header("Chat")

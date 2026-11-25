@@ -399,7 +399,20 @@ function ns.ApplyUIScale()
     end
     SetCVar("useUiScale", "1")
     SetCVar("uiScale", string.format("%.2f", ns.LayoutScale()))
+    -- EllesmereUI (kept for its QoL modules) scales UIParent itself at every
+    -- login from its own saved value: keep that value in step with ours.
+    local pp = EllesmereUI and EllesmereUI.PP
+    if pp and pp.SetUIScale and math.abs(UIParent:GetScale() - ns.LayoutScale()) > 0.001 then
+        pcall(pp.SetUIScale, ns.LayoutScale())
+    end
 end
+
+-- with the layout applied, the scale is ours at every login (see above)
+ns.OnLogin(function()
+    if ns.db.revert and EllesmereUI and EllesmereUI.PP then
+        C_Timer.After(1, ns.ApplyUIScale)
+    end
+end)
 
 local function ApplyCVars(preset)
     ns.ApplyUIScale()
