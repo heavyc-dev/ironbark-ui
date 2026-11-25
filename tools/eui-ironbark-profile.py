@@ -326,6 +326,16 @@ def build(db, base, name, notes):
     db["_capturedOnce_RF"] = True
 
 
+def activate(db, name):
+    """Make the profile load at next login, the way an in-game switch would:
+    the frame-link tables live outside the profiles and follow the active one."""
+    db["activeProfile"] = LuaStr(name)
+    layout = db["profiles"][name].get("unlockLayout") or {}
+    for live, saved in (("unlockAnchors", "anchors"), ("unlockWidthMatch", "widthMatch"),
+                        ("unlockHeightMatch", "heightMatch")):
+        db[live] = copy.deepcopy(layout.get(saved) or {})
+
+
 def remove(db, name):
     found = db["profiles"].pop(name, None) is not None
     order = db.get("profileOrder") or {}
@@ -361,6 +371,7 @@ def main():
     ap.add_argument("--base", default="Jesk Minimal", help="profile to copy (default: %(default)s)")
     ap.add_argument("--name", default="Ironbark", help="name of the new profile (default: %(default)s)")
     ap.add_argument("--remove", action="store_true", help="remove the profile instead of adding it")
+    ap.add_argument("--activate", action="store_true", help="also make it the active profile at next login")
     ap.add_argument("--dry-run", action="store_true", help="change nothing; report what would happen")
     a = ap.parse_args()
 
@@ -401,6 +412,9 @@ def main():
             existed = a.name in db["profiles"]
             build(db, a.base, a.name, notes)
             action = "%s profile %r from %r" % ("rebuilt" if existed else "added", a.name, a.base)
+            if a.activate:
+                activate(db, a.name)
+                action += ", now the active profile"
 
         result = serialize(data)
         if parse(result) != data:
