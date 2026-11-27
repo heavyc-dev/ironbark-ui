@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.1
 
 - Removed "HoT healing on health bars": it only worked some of the time. The
   HoT icons under the frames stay.
