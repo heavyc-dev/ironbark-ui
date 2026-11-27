@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.2
 
 - Health / mana numbers are now always shown on your own, target and party
   frames, not just on mouseover and in combat (Options > "Always show health
