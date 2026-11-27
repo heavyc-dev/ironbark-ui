@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.3
 
 - Quest tracker: Shift-click a quest to put its link in chat.
 
