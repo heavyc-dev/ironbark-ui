@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Loot pop-ups: every item you pick up flashes mid-screen like the gathering
+  pop-ups do, its name in the item's quality color (Options > Loot pop-ups).
+
 ## 1.1.0
 
 - UI scale slider (Options > Setup), 64% up to the biggest size your screen
