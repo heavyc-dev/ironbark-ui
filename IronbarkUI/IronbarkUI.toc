@@ -15,7 +15,6 @@ ManaRegen.lua
 Bags.lua
 Theme.lua
 Buffs.lua
-HotBar.lua
 Probe.lua
 Nameplates.lua
 Chat.lua
