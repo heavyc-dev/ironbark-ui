@@ -244,7 +244,7 @@ local LAYOUTS = {
             S("Wrath"), S("Moonfire"), S("Starfire"),
             S("Healing Touch"), S("Regrowth"), S("Rejuvenation"),
             S("Entangling Roots"), S("Nature's Grasp"), S("Bear Form"),
-            S("Cat Form"), false, ATT,
+            S("Cat Form"), S("Travel Form"), ATT,
         } },
         { slot = 61, list = { -- Bar 2 (middle, Shift)
             S("Mark of the Wild"), S("Thorns"), S("Remove Curse"),
@@ -260,11 +260,12 @@ local LAYOUTS = {
         } },
         { slot = 108, list = { ATT } }, -- Bear page, button 12
         { slot = 84,  list = { ATT } }, -- Cat page, button 12
-        -- Form keys on every form page: F (button 9) = Bear, Z (10) = Cat.
+        -- Form keys on every form page: F (button 9) = Bear, Z (10) = Cat,
+        -- X (11) = Travel.
         -- Your current form's key drops you to caster; the other shifts directly.
-        { slot = 105, list = { S("Bear Form"), S("Cat Form") } }, -- Bear page
-        { slot = 81,  list = { S("Bear Form"), S("Cat Form") } }, -- Cat page
-        { slot = 93,  list = { S("Bear Form"), S("Cat Form") } }, -- Prowl page
+        { slot = 105, list = { S("Bear Form"), S("Cat Form"), S("Travel Form") } }, -- Bear page
+        { slot = 81,  list = { S("Bear Form"), S("Cat Form"), S("Travel Form") } }, -- Cat page
+        { slot = 93,  list = { S("Bear Form"), S("Cat Form"), S("Travel Form") } }, -- Prowl page
     },
 
     -- Warriors are always in a stance, so each stance page is a full bar.

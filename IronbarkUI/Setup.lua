@@ -76,6 +76,15 @@ StaticPopupDialogs["IRONBARKUI_APPLYALL"] = {
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 }
 
+-- just the layout, from the options panel (the same as /ibui layout)
+StaticPopupDialogs["IRONBARKUI_LAYOUT"] = {
+    text = "Apply the Ironbark screen layout?\n\nSets the Edit Mode layout, UI scale and the game options that go with it, then reloads. Your current ones are saved the first time; Revert everything puts them back. Keybinds, bars and chat aren't touched.",
+    button1 = ACCEPT,
+    button2 = CANCEL,
+    OnAccept = function() ns.ApplyPreset("ironbark") end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+}
+
 StaticPopupDialogs["IRONBARKUI_REVERTALL"] = {
     text = "Revert everything Ironbark changed?\n\nYour saved layout, keybinds, bars, chat tabs and game options are put back and the UI reloads.\n\n(To also turn off Ironbark's own touches, disable the addon.)",
     button1 = ACCEPT,
