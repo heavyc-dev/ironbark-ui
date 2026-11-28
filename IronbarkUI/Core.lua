@@ -146,7 +146,7 @@ local HELP = {
     { "/ibui layout", "re-apply just the Edit Mode layout (reloads)" },
     { "/ibui arrange [undo]", "your class's bar layout" },
     { "/ibui keybinds [undo]", "1-5 Q E R F Z X Tab, Shift and Ctrl rows" },
-    { "/ibui chatsetup", "chat tabs: General, Combat Log, Social, World, Loot" },
+    { "/ibui chatsetup [undo]", "chat tabs: General, Combat Log, Social, World, Loot" },
     { "/ibui meters", "show / hide the meters now" },
     { "/ibui buffs test", "preview every buff reminder icon" },
     { "/ibui probe", "support: 40s of notes on heals and auras, saved on /reload" },
@@ -172,7 +172,17 @@ SlashCmdList.IRONBARKUI = function(msg)
     elseif cmd == "apply" then
         StaticPopup_Show("IRONBARKUI_APPLYALL")
     elseif cmd == "chatsetup" then
-        StaticPopup_Show("IRONBARKUI_CHATSETUP")
+        if arg == "undo" then
+            if InCombatLockdown() then
+                ns.Print("Not in combat, please.")
+            elseif ns.RestoreChat and ns.RestoreChat() then
+                StaticPopup_Show("IRONBARKUI_RELOAD", "Your chat tabs were put back.")
+            else
+                ns.Print("No saved chat tabs to restore.")
+            end
+        else
+            StaticPopup_Show("IRONBARKUI_CHATSETUP")
+        end
     elseif cmd == "buffs" and arg == "test" then
         if ns.ToggleBuffTest then ns.ToggleBuffTest() end
     elseif cmd == "probe" then

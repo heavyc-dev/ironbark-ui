@@ -76,6 +76,23 @@ local function Build()
         end
     end
 
+    -- the same steps "Apply Ironbark" runs, one at a time; each asks first
+    -- and saves what it replaces the first time, like the full apply does
+    Header("Apply one part")
+    Button("Screen layout", function() StaticPopup_Show("IRONBARKUI_LAYOUT") end,
+        "Just where things sit: the Edit Mode layout, UI scale and the game options that go with it. Reloads. Keybinds, bars and chat aren't touched. Undo: Revert everything.")
+    Button("Keybinds", function() StaticPopup_Show("IRONBARKUI_KEYBINDS") end,
+        "Just the keys: 1-5 Q E R F Z X Tab, with Shift and Ctrl for the bars below. Undo: /ibui keybinds undo")
+    Button("Bar spells", function()
+        if ns.HasArrangeLayout and ns.HasArrangeLayout() then
+            StaticPopup_Show("IRONBARKUI_ARRANGE")
+        else
+            ns.Print("No bar layout for your class.")
+        end
+    end, "Just your class's spells on the three bars; spells you haven't learned are skipped. Run it again after learning new ones. Undo: /ibui arrange undo")
+    Button("Chat tabs", function() StaticPopup_Show("IRONBARKUI_CHATSETUP") end,
+        "Just the chat tabs: General, Combat Log, Social, World, Loot. Undo: /ibui chatsetup undo")
+
     Header("Frames")
     Checkbox("classColors", "Class-colored health",
         "Player, target, focus and party health in class colors. Turning off needs /reload.", ns.RefreshFrames)
