@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Druid bar layout: Travel Form on X, on the caster bar and on the bear, cat
+  and prowl pages (next to Bear on F and Cat on Z).
+
 ## 1.1.3
 
 - Quest tracker: Shift-click a quest to put its link in chat.

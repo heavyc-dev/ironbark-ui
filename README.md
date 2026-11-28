@@ -108,7 +108,7 @@ the addon.
   main attacks and heals; Shift row: buffs, utility and cooldowns; Ctrl row:
   hearthstone, professions and pet. Tab is Att (target + auto-attack), or
   Shoot for wand users. Spells you haven't learned yet are skipped.
-  - Druid: F = Bear, Z = Cat on every form page
+  - Druid: F = Bear, Z = Cat, X = Travel on every form page
   - Warrior: a full bar per stance; F / Z / X = Battle / Defensive / Berserker
   - Rogue: its own Stealth page; F = Stealth, Z = Evasion, X = Vanish
   - Priest: its own Shadowform page; F = Shadowform, X = Fade
