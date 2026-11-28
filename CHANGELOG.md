@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Options > "Apply one part": buttons to apply just the screen layout, the
+  keybinds, your class's bar spells or the chat tabs, instead of everything.
+  `/ibui chatsetup undo` puts your chat tabs back.
 - Druid bar layout: Travel Form on X, on the caster bar and on the bear, cat
   and prowl pages (next to Bear on F and Cat on Z).
 

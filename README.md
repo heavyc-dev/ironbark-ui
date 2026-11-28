@@ -124,7 +124,8 @@ scale, class colors, compact health text, tooltips follow mouse, fewer tooltips 
 combat (friendly units and action buttons hide theirs; Alt shows one), buff reminders,
 one bag window, chat polish, quest tracker, gathering pop-ups, minimap buttons, meters.
 
-`/ibui help` lists every command. Slash: `/ibui apply`, `/ibui revert`. Single steps: `/ibui chatsetup`,
+`/ibui help` lists every command. Slash: `/ibui apply`, `/ibui revert`. Single steps (also buttons under
+"Apply one part" in the options): `/ibui chatsetup [undo]`,
 `/ibui keybinds [undo]`, `/ibui arrange [undo]`. Support: `/ibui debug`,
 `/ibui layout` (re-apply just the layout), `/ibui bars`, `/ibui buffs test`, `/ibui probe` (40 seconds of
 notes on what the client shows about heals and auras, saved on /reload), `/ibui meters` (show the meters any time,
