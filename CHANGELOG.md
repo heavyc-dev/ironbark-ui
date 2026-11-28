@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.4
 
 - Options > "Apply one part": buttons to apply just the screen layout, the
   keybinds, your class's bar spells or the chat tabs, instead of everything.
