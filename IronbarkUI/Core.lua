@@ -120,7 +120,11 @@ ev:SetScript("OnEvent", function(_, event, arg1)
     elseif event == "PLAYER_LOGIN" then
         for _, fn in ipairs(initCallbacks) do
             local ok, err = pcall(fn)
-            if not ok then geterrorhandler()(err) end
+            if not ok then
+                ns.loginErrors = ns.loginErrors or {} -- shown by /ibui debug
+                ns.loginErrors[#ns.loginErrors + 1] = tostring(err)
+                geterrorhandler()(err)
+            end
         end
     elseif event == "PLAYER_REGEN_ENABLED" then
         local order = queueOrder

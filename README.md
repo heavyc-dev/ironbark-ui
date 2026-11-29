@@ -79,7 +79,7 @@ the addon.
 - **Chat:** General | Combat Log | Social | World | Loot tabs (Social also gets
   group loot rolls and green-or-better gear); short channel
   tags, buttons and background on mouseover, class-colored names, timestamps,
-  clickable links, a copy button (or `/ibui copy`), sticky whispers, Up/Down history, spam filter, and loot from
+  clickable links, copy the last message or a whole tab (right-click a chat tab, or `/ibui copy`), sticky whispers, Up/Down history, spam filter, and loot from
   your group only.
 - **Quest tracker:** Ironbark's own, from your quest log, grouped by zone.
   Background on hover; mouse wheel scrolls a long list; click to collapse, Ctrl-click a zone to pin it; Shift-click a quest to link it in chat;

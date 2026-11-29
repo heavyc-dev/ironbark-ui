@@ -102,20 +102,25 @@ end
 -------------------------------------------------------------------------------
 --  URL copy popup
 -------------------------------------------------------------------------------
-StaticPopupDialogs["IRONBARKUI_URL"] = {
-    text = "Copy the link (Ctrl+C):",
-    button1 = CLOSE or "Close",
-    hasEditBox = true,
-    editBoxWidth = 320,
-    OnShow = function(self, url)
-        local eb = self.editBox or self.EditBox
-        eb:SetText(url or "")
-        eb:HighlightText()
-        eb:SetFocus()
-    end,
-    EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
-    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-}
+-- a popup holding one line of text, already selected: Ctrl+C and close
+local function CopyDialog(prompt)
+    return {
+        text = prompt,
+        button1 = CLOSE or "Close",
+        hasEditBox = true,
+        editBoxWidth = 320,
+        OnShow = function(self, text)
+            local eb = self.editBox or self.EditBox
+            eb:SetText(text or "")
+            eb:HighlightText()
+            eb:SetFocus()
+        end,
+        EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
+        timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+    }
+end
+StaticPopupDialogs["IRONBARKUI_URL"] = CopyDialog("Copy the link (Ctrl+C):")
+StaticPopupDialogs["IRONBARKUI_COPYLINE"] = CopyDialog("Copy the message (Ctrl+C):")
 
 hooksecurefunc("SetItemRef", function(link)
     if type(link) ~= "string" or isSecret(link) then return end
@@ -209,10 +214,60 @@ function ns.CopyChat(cf)
     end)
 end
 
+-- newest line of a chat window that can be read, as plain text on one line
+function ns.CopyLastMessage(cf)
+    cf = cf or SELECTED_CHAT_FRAME or ChatFrame1
+    if not cf then return end
+    local n = cf.GetNumMessages and cf:GetNumMessages() or 0
+    for i = n, 1, -1 do
+        local ok, text = pcall(cf.GetMessageInfo, cf, i)
+        if ok and type(text) == "string" and not isSecret(text) then
+            local line = PlainText(text):gsub("%s*\n%s*", " ")
+            StaticPopup_Show("IRONBARKUI_COPYLINE", nil, nil, line)
+            return
+        end
+    end
+    ns.Print("Nothing to copy in this chat tab.")
+end
+
+-- right-click a chat tab: Blizzard's own menu gets two more entries
+local function HookTabMenu()
+    if not (Menu and Menu.ModifyMenu) then return end
+    Menu.ModifyMenu("MENU_FCF_TAB", function(owner, root)
+        if not ns.db.chatCopy then return end
+        local id = owner and owner.GetID and owner:GetID()
+        local cf = id and _G["ChatFrame" .. id]
+        if not cf then return end
+        root:CreateDivider()
+        root:CreateButton("Copy last message", function() ns.CopyLastMessage(cf) end)
+        root:CreateButton("Copy chat", function() ns.CopyChat(cf) end)
+    end)
+end
+
+local function UpdateCopyButton(b)
+    b:SetShown(ns.db.chatCopy and b.cf:IsVisible() and true or false)
+end
+
+-- for /ibui debug
+function ns.ChatStats()
+    local b = copyButtons[1]
+    if not b then return "chat copy: no buttons built" end
+    return ("chat copy: buttons=%d shown=%s visible=%s alpha=%.2f eff=%.2f at=%s,%s cfTopRight=%s,%s hidden=%s menu=%s"):format(
+        #copyButtons, tostring(b:IsShown()), tostring(b:IsVisible()), b:GetAlpha(), b:GetEffectiveAlpha(),
+        tostring(b:GetRight()), tostring(b:GetTop()), tostring(b.cf:GetRight()), tostring(b.cf:GetTop()),
+        tostring(ns.IsChatHidden and ns.IsChatHidden()), tostring(Menu and Menu.ModifyMenu and true))
+end
+
 local function BuildCopyButton(cf)
     if not cf or cf.__ibuiCopy or cf == ChatFrame2 then return end -- combat log has its own bar there
     cf.__ibuiCopy = true
-    local b = CreateFrame("Button", nil, cf)
+    -- on UIParent like the hide arrow (as a child of the chat window it never
+    -- showed in-game); follows the window's own show / hide
+    local b = CreateFrame("Button", nil, UIParent)
+    b.cf = cf
+    b:SetFrameStrata("MEDIUM")
+    cf:HookScript("OnShow", function() UpdateCopyButton(b) end)
+    cf:HookScript("OnHide", function() b:Hide() end)
     -- a text label, not an icon: art paths can be missing on this client,
     -- and a missing texture is an invisible button
     b:SetNormalFontObject(GameFontNormalSmall)
@@ -220,15 +275,18 @@ local function BuildCopyButton(cf)
     b:SetText("Copy")
     b:SetSize((b:GetTextWidth() or 28) + 8, 16)
     b:SetPoint("TOPRIGHT", cf, "TOPRIGHT", -2, -2)
-    b:SetFrameLevel(cf:GetFrameLevel() + 5)
-    b:SetScript("OnClick", function() ns.CopyChat(cf) end)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:SetScript("OnClick", function(_, button)
+        if button == "RightButton" then ns.CopyLastMessage(cf) else ns.CopyChat(cf) end
+    end)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText("Copy chat")
+        GameTooltip:AddLine("Right-click: last message", 1, 1, 1)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", GameTooltip_Hide)
-    b:SetShown(ns.db.chatCopy and true or false)
+    UpdateCopyButton(b)
     if ns.db.chatHideButtons then b:SetAlpha(0) end
     copyButtons[#copyButtons + 1] = b
 end
@@ -846,7 +904,7 @@ function ns.RefreshChat()
     ApplyClassColors()
     ApplyCVars()
     lastHover = nil
-    for _, b in ipairs(copyButtons) do b:SetShown(ns.db.chatCopy and true or false) end
+    for _, b in ipairs(copyButtons) do UpdateCopyButton(b) end
     if not ns.db.chatHideButtons then
         for _, b in ipairs(SideButtons()) do if b then b:SetAlpha(1) end end
     end
@@ -856,6 +914,7 @@ end
 ns.OnLogin(function()
     ns.RefreshChat()
     BuildHideButton()
+    pcall(HookTabMenu)
     -- auto-hide: messages from people count as activity
     local act = CreateFrame("Frame")
     for _, e in ipairs(PERSON_EVENTS) do pcall(act.RegisterEvent, act, e) end
