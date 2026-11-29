@@ -124,12 +124,11 @@ hooksecurefunc("SetItemRef", function(link)
 end)
 
 -------------------------------------------------------------------------------
---  Copy chat: a small note button in each chat window's top-right corner
+--  Copy chat: a small "Copy" label in each chat window's top-right corner
 --  (fades with the other side buttons) opens that window's text in a box you
 --  can select from and Ctrl+C. /ibui copy does the same for the current tab.
 --  Pasting into the chat box is the game's own Ctrl+V.
 -------------------------------------------------------------------------------
-local COPY_ICON = "Interface\\Buttons\\UI-GuildButton-PublicNote-Up"
 local copyButtons = {}
 local copyFrame
 
@@ -214,11 +213,14 @@ local function BuildCopyButton(cf)
     if not cf or cf.__ibuiCopy or cf == ChatFrame2 then return end -- combat log has its own bar there
     cf.__ibuiCopy = true
     local b = CreateFrame("Button", nil, cf)
-    b:SetSize(16, 16)
+    -- a text label, not an icon: art paths can be missing on this client,
+    -- and a missing texture is an invisible button
+    b:SetNormalFontObject(GameFontNormalSmall)
+    b:SetHighlightFontObject(GameFontHighlightSmall)
+    b:SetText("Copy")
+    b:SetSize((b:GetTextWidth() or 28) + 8, 16)
     b:SetPoint("TOPRIGHT", cf, "TOPRIGHT", -2, -2)
     b:SetFrameLevel(cf:GetFrameLevel() + 5)
-    b:SetNormalTexture(COPY_ICON)
-    b:SetHighlightTexture(COPY_ICON, "ADD")
     b:SetScript("OnClick", function() ns.CopyChat(cf) end)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
