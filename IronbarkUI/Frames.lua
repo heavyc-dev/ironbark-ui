@@ -118,6 +118,65 @@ local function ClassicPartyMembers()
 end
 ns.ClassicPartyMembers = ClassicPartyMembers
 
+-------------------------------------------------------------------------------
+--  Keeping the row during combat. When a teammate dies (or is raised, joins,
+--  leaves) Blizzard lays the party out again, stacked, and addon code may not
+--  move the frames back until the fight is over. A secure handler may: after
+--  every out-of-combat layout it is handed the frames in row order and the
+--  row's numbers, and four state drivers (one per party unit: gone / dead /
+--  alive) wake it a moment after any of those changes, in combat only, to put
+--  the shown frames back side by side. It can't re-sort tanks first; the
+--  order is the last one worked out before the fight.
+-------------------------------------------------------------------------------
+local ROW_SNIPPET = [[
+    if not PlayerInCombat() then return end
+    local n, w, gap = self:GetAttribute("n") or 0, self:GetAttribute("w"), self:GetAttribute("gap")
+    local anchor = self:GetFrameRef("anchor")
+    if not (w and gap and anchor) then return end
+    local shown, count = newtable(), 0
+    for i = 1, n do
+        local f = self:GetFrameRef("m" .. i)
+        if f and f:IsShown() then
+            count = count + 1
+            shown[count] = f
+        end
+    end
+    if count == 0 then return end
+    local total = count * w + (count - 1) * gap
+    local relPoint, x, y = self:GetAttribute("relPoint"), self:GetAttribute("x") or 0, self:GetAttribute("y") or 0
+    for i = 1, count do
+        local f = shown[i]
+        f:ClearAllPoints()
+        f:SetPoint("TOPLEFT", anchor, relPoint, x - total / 2 + (i - 1) * (w + gap), y)
+    end
+]]
+
+local keeper
+local function ArmRowKeeper(shown, w, anchor, relPoint, x, y)
+    if not (RegisterStateDriver and anchor) then return end
+    if not keeper then
+        keeper = CreateFrame("Frame", "IronbarkUIPartyRow", UIParent, "SecureHandlerStateTemplate")
+        for i = 1, 4 do
+            keeper:SetAttribute("_onstate-row" .. i, ROW_SNIPPET)
+            RegisterStateDriver(keeper, "row" .. i, ("[@party%d,noexists] 0; [@party%d,dead] 1; 2"):format(i, i))
+        end
+    end
+    -- the shown ones in row order, then the rest (someone who joins mid-fight)
+    local list, seen = {}, {}
+    for _, f in ipairs(shown) do list[#list + 1], seen[f] = f, true end
+    for _, f in ipairs(ClassicPartyMembers()) do
+        if not seen[f] then list[#list + 1] = f end
+    end
+    for i, f in ipairs(list) do keeper:SetFrameRef("m" .. i, f) end
+    keeper:SetFrameRef("anchor", anchor)
+    keeper:SetAttribute("n", #list)
+    keeper:SetAttribute("w", w)
+    keeper:SetAttribute("gap", ROW_GAP)
+    keeper:SetAttribute("relPoint", relPoint)
+    keeper:SetAttribute("x", x)
+    keeper:SetAttribute("y", y)
+end
+
 local function LayoutPartyRow()
     local pf = PartyFrame
     if not pf then return end
@@ -161,6 +220,12 @@ local function LayoutPartyRow()
         else
             f:SetPoint("TOPLEFT", pf, "TOP", dx, 0)
         end
+    end
+    -- the same row, for the secure handler to restore during a fight
+    if pinned then
+        pcall(ArmRowKeeper, shown, w, relTo, relPoint, (x or 0) * k, (y or 0) * k)
+    else
+        pcall(ArmRowKeeper, shown, w, pf, "TOP", 0, 0)
     end
     if ns.PlaceHots then C_Timer.After(0, ns.PlaceHots) end -- HoT icons follow the row
     ns.partyRowInfo = ("pfPoint=%s rel=%s/%s x=%s y=%s k=%.2f pinned=%s pfTop=%s rowTop=%s"):format(
