@@ -8,6 +8,7 @@
 --    chatTimestamps    short grey HH:MM timestamps
 --    chatShiftScroll   Shift + wheel jumps to top / bottom
 --    chatUrls          URLs become links; click to copy
+--    chatCopy          corner button opens the window's text for Ctrl+C
 --    chatStickyWhisper Enter keeps whispering the last person you whispered
 --    chatHistory       Up / Down recall what you typed (no Alt), kept across reloads
 --
@@ -123,6 +124,114 @@ hooksecurefunc("SetItemRef", function(link)
 end)
 
 -------------------------------------------------------------------------------
+--  Copy chat: a small note button in each chat window's top-right corner
+--  (fades with the other side buttons) opens that window's text in a box you
+--  can select from and Ctrl+C. /ibui copy does the same for the current tab.
+--  Pasting into the chat box is the game's own Ctrl+V.
+-------------------------------------------------------------------------------
+local COPY_ICON = "Interface\\Buttons\\UI-GuildButton-PublicNote-Up"
+local copyButtons = {}
+local copyFrame
+
+-- strip colors, icons and links down to the words you'd want to paste
+local function PlainText(text)
+    text = text:gsub("|Hironbarkurl:(.-)|h.-|h", "%1") -- our links: the bare URL
+    text = text:gsub("|T.-|t", ""):gsub("|A.-|a", "")
+    text = text:gsub("|H.-|h(.-)|h", "%1")
+    text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn.-:", ""):gsub("|r", "")
+    return (text:gsub("|n", "\n"))
+end
+
+local function ChatLines(cf)
+    local lines = {}
+    local n = cf.GetNumMessages and cf:GetNumMessages() or 0
+    for i = 1, n do
+        local ok, text = pcall(cf.GetMessageInfo, cf, i)
+        if ok and type(text) == "string" and not isSecret(text) then
+            lines[#lines + 1] = PlainText(text)
+        end
+    end
+    return lines
+end
+
+local function BuildCopyFrame()
+    if copyFrame then return copyFrame end
+    local f = CreateFrame("Frame", "IronbarkChatCopy", UIParent, "BasicFrameTemplateWithInset")
+    f:SetSize(560, 380)
+    f:SetPoint("CENTER")
+    f:SetFrameStrata("DIALOG")
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    local title = f.TitleText or (f.TitleContainer and f.TitleContainer.TitleText)
+    if title then title:SetText("Copy chat - select text, then Ctrl+C") end
+
+    local scroll = CreateFrame("ScrollFrame", "IronbarkChatCopyScroll", f, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 12, -30)
+    scroll:SetPoint("BOTTOMRIGHT", -32, 12)
+
+    local eb = CreateFrame("EditBox", nil, scroll)
+    eb:SetMultiLine(true)
+    eb:SetAutoFocus(false)
+    eb:SetFontObject(ChatFontNormal)
+    eb:SetWidth(510)
+    eb:SetScript("OnEscapePressed", function() f:Hide() end)
+    -- read-only: typing or cutting puts the text back
+    eb:SetScript("OnTextChanged", function(self, userInput)
+        if userInput then self:SetText(f.text or "") end
+    end)
+    scroll:SetScrollChild(eb)
+    scroll:EnableMouse(true)
+    scroll:SetScript("OnMouseDown", function() eb:SetFocus() end)
+
+    f.scroll, f.editBox = scroll, eb
+    f:Hide()
+    if UISpecialFrames then UISpecialFrames[#UISpecialFrames + 1] = "IronbarkChatCopy" end -- Escape closes
+    copyFrame = f
+    return f
+end
+
+function ns.CopyChat(cf)
+    cf = cf or SELECTED_CHAT_FRAME or ChatFrame1
+    if not cf then return end
+    local lines = ChatLines(cf)
+    if #lines == 0 then return ns.Print("Nothing to copy in this chat tab.") end
+    local f = BuildCopyFrame()
+    f.text = table.concat(lines, "\n")
+    f.editBox:SetText(f.text)
+    f:Show()
+    f.editBox:SetFocus()
+    -- newest lines are at the bottom: start there, once the box has its height
+    C_Timer.After(0.05, function()
+        if f:IsShown() then f.scroll:SetVerticalScroll(f.scroll:GetVerticalScrollRange()) end
+    end)
+end
+
+local function BuildCopyButton(cf)
+    if not cf or cf.__ibuiCopy or cf == ChatFrame2 then return end -- combat log has its own bar there
+    cf.__ibuiCopy = true
+    local b = CreateFrame("Button", nil, cf)
+    b:SetSize(16, 16)
+    b:SetPoint("TOPRIGHT", cf, "TOPRIGHT", -2, -2)
+    b:SetFrameLevel(cf:GetFrameLevel() + 5)
+    b:SetNormalTexture(COPY_ICON)
+    b:SetHighlightTexture(COPY_ICON, "ADD")
+    b:SetScript("OnClick", function() ns.CopyChat(cf) end)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Copy chat")
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+    b:SetShown(ns.db.chatCopy and true or false)
+    if ns.db.chatHideButtons then b:SetAlpha(0) end
+    copyButtons[#copyButtons + 1] = b
+end
+
+-------------------------------------------------------------------------------
 --  Side buttons + background: shown only while the mouse is over the chat
 -------------------------------------------------------------------------------
 local BG_HOVER_ALPHA = 0.45
@@ -137,6 +246,7 @@ local function SideButtons()
         local bf = _G["ChatFrame" .. i .. "ButtonFrame"]
         if bf then list[#list + 1] = bf end
     end
+    for _, b in ipairs(copyButtons) do list[#list + 1] = b end
     return list
 end
 
@@ -719,6 +829,7 @@ local function HookAll()
         local cf = _G["ChatFrame" .. i]
         HookAddMessage(cf)
         HookWheel(cf)
+        BuildCopyButton(cf)
         HookEditBox(_G["ChatFrame" .. i .. "EditBox"])
         HookHover(cf)
         HookHover(_G["ChatFrame" .. i .. "Tab"])
@@ -733,6 +844,7 @@ function ns.RefreshChat()
     ApplyClassColors()
     ApplyCVars()
     lastHover = nil
+    for _, b in ipairs(copyButtons) do b:SetShown(ns.db.chatCopy and true or false) end
     if not ns.db.chatHideButtons then
         for _, b in ipairs(SideButtons()) do if b then b:SetAlpha(1) end end
     end

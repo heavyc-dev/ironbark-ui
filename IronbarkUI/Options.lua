@@ -10,7 +10,7 @@ local category
 -- the chat features behind the single "Chat polish" switch
 local CHAT_FLAGS = {
     "chatShortTags", "chatHideButtons", "chatClearBg", "chatClassColors", "chatTimestamps",
-    "chatShiftScroll", "chatUrls", "chatStickyWhisper", "chatHistory", "chatSpamFilter", "chatOnlyMine",
+    "chatShiftScroll", "chatUrls", "chatCopy", "chatStickyWhisper", "chatHistory", "chatSpamFilter", "chatOnlyMine",
 }
 
 local function Build()
@@ -132,7 +132,7 @@ local function Build()
         if ns.RefreshChat then ns.RefreshChat() end
     end)
     Settings.CreateCheckbox(cat, chat,
-        "Short channel tags, buttons and background on mouseover, class-colored names, timestamps, clickable links, sticky whispers, message history, spam filter and loot from your group only. Turning off needs /reload.")
+        "Short channel tags, buttons and background on mouseover, class-colored names, timestamps, clickable links, a copy button in the chat's corner, sticky whispers, message history, spam filter and loot from your group only. Turning off needs /reload.")
 
     Checkbox("chatAutoHide", "Auto-hide chat",
         "Chat fades away 30 seconds after the last activity: your mouse over it, typing, or a message from a person (say, whispers, party, raid, guild). World channels and loot don't count. Hover where it sits, type, or get a whisper to bring it back.",
