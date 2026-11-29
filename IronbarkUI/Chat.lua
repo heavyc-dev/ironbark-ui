@@ -120,7 +120,6 @@ local function CopyDialog(prompt)
     }
 end
 StaticPopupDialogs["IRONBARKUI_URL"] = CopyDialog("Copy the link (Ctrl+C):")
-StaticPopupDialogs["IRONBARKUI_COPYLINE"] = CopyDialog("Copy the message (Ctrl+C):")
 
 hooksecurefunc("SetItemRef", function(link)
     if type(link) ~= "string" or isSecret(link) then return end
@@ -134,6 +133,7 @@ end)
 --  can select from and Ctrl+C. /ibui copy does the same for the current tab.
 --  Pasting into the chat box is the game's own Ctrl+V.
 -------------------------------------------------------------------------------
+local COPY_IDLE_ALPHA = 0.35 -- the label when the mouse is away (other side buttons: 0)
 local copyButtons = {}
 local copyFrame
 
@@ -171,7 +171,7 @@ local function BuildCopyFrame()
     f:SetScript("OnDragStart", f.StartMoving)
     f:SetScript("OnDragStop", f.StopMovingOrSizing)
     local title = f.TitleText or (f.TitleContainer and f.TitleContainer.TitleText)
-    if title then title:SetText("Copy chat - select text, then Ctrl+C") end
+    f.title = title
 
     local scroll = CreateFrame("ScrollFrame", "IronbarkChatCopyScroll", f, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 12, -30)
@@ -198,7 +198,10 @@ local function BuildCopyFrame()
     return f
 end
 
-function ns.CopyChat(cf)
+-- lastOnly: same window, with the newest message already selected - Ctrl+C
+-- takes just that one, and the lines above it are right there if the
+-- "message" you wanted was more than one line
+function ns.CopyChat(cf, lastOnly)
     cf = cf or SELECTED_CHAT_FRAME or ChatFrame1
     if not cf then return end
     local lines = ChatLines(cf)
@@ -206,29 +209,21 @@ function ns.CopyChat(cf)
     local f = BuildCopyFrame()
     f.text = table.concat(lines, "\n")
     f.editBox:SetText(f.text)
+    if f.title then
+        f.title:SetText(lastOnly and "Last message is selected - Ctrl+C, or select more"
+            or "Copy chat - select text, then Ctrl+C")
+    end
     f:Show()
     f.editBox:SetFocus()
+    f.editBox:SetCursorPosition(#f.text)
+    if lastOnly then f.editBox:HighlightText(#f.text - #lines[#lines], #f.text) end
     -- newest lines are at the bottom: start there, once the box has its height
     C_Timer.After(0.05, function()
         if f:IsShown() then f.scroll:SetVerticalScroll(f.scroll:GetVerticalScrollRange()) end
     end)
 end
 
--- newest line of a chat window that can be read, as plain text on one line
-function ns.CopyLastMessage(cf)
-    cf = cf or SELECTED_CHAT_FRAME or ChatFrame1
-    if not cf then return end
-    local n = cf.GetNumMessages and cf:GetNumMessages() or 0
-    for i = n, 1, -1 do
-        local ok, text = pcall(cf.GetMessageInfo, cf, i)
-        if ok and type(text) == "string" and not isSecret(text) then
-            local line = PlainText(text):gsub("%s*\n%s*", " ")
-            StaticPopup_Show("IRONBARKUI_COPYLINE", nil, nil, line)
-            return
-        end
-    end
-    ns.Print("Nothing to copy in this chat tab.")
-end
+function ns.CopyLastMessage(cf) ns.CopyChat(cf, true) end
 
 -- right-click a chat tab: Blizzard's own menu gets two more entries
 local function HookTabMenu()
@@ -287,7 +282,8 @@ local function BuildCopyButton(cf)
     end)
     b:SetScript("OnLeave", GameTooltip_Hide)
     UpdateCopyButton(b)
-    if ns.db.chatHideButtons then b:SetAlpha(0) end
+    b.__ibuiCopyBtn = true
+    if ns.db.chatHideButtons then b:SetAlpha(COPY_IDLE_ALPHA) end
     copyButtons[#copyButtons + 1] = b
 end
 
@@ -340,7 +336,8 @@ local function HoverTick()
     lastHover = hover
     if ns.db.chatHideButtons then
         for _, b in ipairs(SideButtons()) do
-            if b then b:SetAlpha(hover and 1 or 0) end
+            -- the Copy label stays faintly visible, or nobody would find it
+            if b then b:SetAlpha(hover and 1 or (b.__ibuiCopyBtn and COPY_IDLE_ALPHA or 0)) end
         end
     end
     if ns.db.chatClearBg then
