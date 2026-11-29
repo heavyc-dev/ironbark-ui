@@ -51,6 +51,7 @@ ns.defaults = {
     chatTimestamps    = true,     -- grey HH:MM
     chatShiftScroll   = true,     -- Shift+wheel to top/bottom
     chatUrls          = true,     -- clickable / copyable links
+    chatCopy          = true,     -- corner button: copy a chat window's text
     chatStickyWhisper = true,     -- Enter keeps whispering the same person
     chatHistory       = true,     -- Up/Down recall typed lines, kept across reloads
     chatSpamFilter    = true,     -- hide repeats of the same message within 2 min
@@ -119,7 +120,11 @@ ev:SetScript("OnEvent", function(_, event, arg1)
     elseif event == "PLAYER_LOGIN" then
         for _, fn in ipairs(initCallbacks) do
             local ok, err = pcall(fn)
-            if not ok then geterrorhandler()(err) end
+            if not ok then
+                ns.loginErrors = ns.loginErrors or {} -- shown by /ibui debug
+                ns.loginErrors[#ns.loginErrors + 1] = tostring(err)
+                geterrorhandler()(err)
+            end
         end
     elseif event == "PLAYER_REGEN_ENABLED" then
         local order = queueOrder
@@ -147,6 +152,7 @@ local HELP = {
     { "/ibui arrange [undo]", "your class's bar layout" },
     { "/ibui keybinds [undo]", "1-5 Q E R F Z X Tab, Shift and Ctrl rows" },
     { "/ibui chatsetup [undo]", "chat tabs: General, Combat Log, Social, World, Loot" },
+    { "/ibui copy", "open the current chat tab's text to copy (Ctrl+C)" },
     { "/ibui meters", "show / hide the meters now" },
     { "/ibui buffs test", "preview every buff reminder icon" },
     { "/ibui probe", "support: 40s of notes on heals and auras, saved on /reload" },
@@ -183,6 +189,8 @@ SlashCmdList.IRONBARKUI = function(msg)
         else
             StaticPopup_Show("IRONBARKUI_CHATSETUP")
         end
+    elseif cmd == "copy" then
+        if ns.CopyChat then ns.CopyChat() end
     elseif cmd == "buffs" and arg == "test" then
         if ns.ToggleBuffTest then ns.ToggleBuffTest() end
     elseif cmd == "probe" then
