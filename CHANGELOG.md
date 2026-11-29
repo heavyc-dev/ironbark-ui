@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Party row: when someone died (or was raised, joined or left) during a
+  fight the game stacked the party frames vertically until combat ended. The
+  row is now put back within a moment, in combat too.
+
 ## 1.1.4
 
 - Options > "Apply one part": buttons to apply just the screen layout, the
