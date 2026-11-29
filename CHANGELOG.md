@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.5
 
 - Party row: when someone died (or was raised, joined or left) during a
   fight the game stacked the party frames vertically until combat ended. The
