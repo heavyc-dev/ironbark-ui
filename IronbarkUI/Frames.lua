@@ -570,6 +570,8 @@ function ns.Debug()
     if ns.ThemeStats then add("%s", ns.ThemeStats()) end
     if ns.CastGhostStats then add("%s", ns.CastGhostStats()) end
     if ns.BuffStats then add("%s", ns.BuffStats()) end
+    if ns.ChatStats then add("%s", ns.ChatStats()) end
+    for _, e in ipairs(ns.loginErrors or {}) do add("login error: %s", e) end
     for _, line in ipairs(out) do print("|cff8fbc5aIBUI|r " .. line) end
     ns.db.debug = out
     ns.Print("Debug saved. /reload so it can be read from SavedVariables.")

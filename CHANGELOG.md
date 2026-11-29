@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.6
+
+- Copy from chat: right-click a chat tab for "Copy last message" and "Copy
+  chat", or use the small "Copy" label in the chat's top-right corner
+  (left-click: the whole tab, right-click: the last message). The text opens
+  in a window as plain text; select and Ctrl+C. `/ibui copy` does the same
+  for the current tab.
+- "Copy last message" selects everything printed at once, so a `/dump` or an
+  addon's report comes out whole, not just its last line.
+- Part of "Chat polish" in the options. Pasting into chat is the game's own
+  Ctrl+V.
+
 ## 1.1.5
 
 - Party row: when someone died (or was raised, joined or left) during a
