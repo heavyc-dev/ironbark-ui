@@ -72,6 +72,14 @@ local function HookAddMessage(cf)
     cf.__ibuiChat = true
     local orig = cf.AddMessage
     cf.AddMessage = function(self, text, ...)
+        -- lines printed in the same instant (a /dump, an addon's report) are
+        -- one "message" for Copy last message: count the newest such run
+        local now = GetTime()
+        if self.__ibuiBurstT == now then
+            self.__ibuiBurst = self.__ibuiBurst + 1
+        else
+            self.__ibuiBurstT, self.__ibuiBurst = now, 1
+        end
         return orig(self, Rewrite(text), ...)
     end
 end
@@ -216,7 +224,13 @@ function ns.CopyChat(cf, lastOnly)
     f:Show()
     f.editBox:SetFocus()
     f.editBox:SetCursorPosition(#f.text)
-    if lastOnly then f.editBox:HighlightText(#f.text - #lines[#lines], #f.text) end
+    if lastOnly then
+        -- the newest line, plus the lines printed in the same instant as it
+        local count = math.min(cf.__ibuiBurst or 1, #lines)
+        local len = count - 1 -- the newlines between them
+        for i = #lines - count + 1, #lines do len = len + #lines[i] end
+        f.editBox:HighlightText(#f.text - len, #f.text)
+    end
     -- newest lines are at the bottom: start there, once the box has its height
     C_Timer.After(0.05, function()
         if f:IsShown() then f.scroll:SetVerticalScroll(f.scroll:GetVerticalScrollRange()) end
