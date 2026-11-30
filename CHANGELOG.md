@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.7
+
+- Quest tracker: drag its bottom-left corner to resize it (the grip shows
+  while your mouse is over the tracker). The size is kept; right-click the
+  "Quests" title for "Reset size".
+- UI scale: turning off "Let Ironbark set the UI scale" now puts your own
+  scale back right away. Before, the game stayed at Ironbark's scale.
+  Turning it on again remembers your scale first, and "Revert everything"
+  leaves the scale alone while the switch is off.
+
 ## 1.1.6
 
 - Copy from chat: right-click a chat tab for "Copy last message" and "Copy
