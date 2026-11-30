@@ -407,6 +407,31 @@ function ns.ApplyUIScale()
     end
 end
 
+-- The "Let Ironbark set the UI scale" switch, flipped with the layout already
+-- applied (before that, Apply simply reads it). Off puts back the scale saved
+-- from before Ironbark; on saves the current one first, then sets ours.
+local SCALE_CVARS = { "useUiScale", "uiScale" }
+
+function ns.ManageUIScaleChanged()
+    local saved = ns.db.revert and ns.db.revert.cvars
+    if not saved then return end
+    if ns.db.manageUIScale then
+        -- the scale on screen is the player's own: that is what Off / Revert put back
+        if not InCombatLockdown() then
+            for _, name in ipairs(SCALE_CVARS) do saved[name] = GetCVar(name) end
+        end
+        ns.ApplyUIScale()
+        return
+    end
+    ns.RunOutOfCombat("uiScale", function()
+        if ns.db.manageUIScale then return ns.ApplyUIScale() end -- switched back on meanwhile
+        for _, name in ipairs(SCALE_CVARS) do
+            if saved[name] ~= nil then SetCVar(name, saved[name]) end
+        end
+        ns.Print("Your own UI scale is back. /reload if anything looks out of place.")
+    end)
+end
+
 -- with the layout applied, the scale is ours at every login (see above)
 ns.OnLogin(function()
     if ns.db.revert and EllesmereUI and EllesmereUI.PP then
@@ -577,8 +602,11 @@ function ns.Revert()
     C_EditMode.SaveLayouts(info)
     C_EditMode.SetActiveLayout(target)
 
+    -- with the scale switch off, the scale on screen is already the player's own
+    local keepScale = not ns.db.manageUIScale
     for name, value in pairs(r.cvars or {}) do
-        if value ~= nil then SetCVar(name, value) end
+        local isScale = name == "useUiScale" or name == "uiScale"
+        if value ~= nil and not (keepScale and isScale) then SetCVar(name, value) end
     end
     if r.bars and next(r.bars) then ApplyBarToggles(r.bars) end
 
