@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.8
+
+- Bar spells: spells are taken from their spellbook entry, so professions
+  (Skinning, Leatherworking...) land on the bar as the one your spellbook
+  shows, with its proper icon. Run "Bar spells" again to fix bars that were
+  already arranged.
+- Keybinds: applying Ironbark's keys no longer removes controller (gamepad)
+  binds from the bar buttons. If yours were removed, `/ibui keybinds undo`
+  puts them back.
+- `/ibui bars` also lists each spell's id and icon.
+
 ## 1.1.7
 
 - Quest tracker: drag its bottom-left corner to resize it (the grip shows
