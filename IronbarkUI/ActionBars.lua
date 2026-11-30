@@ -118,9 +118,11 @@ function ns.ApplyKeybinds()
             local cmd = row.command:format(i)
             local old = { GetBindingKey(cmd) }
             backup.commands[cmd] = old
-            -- keep mouse-button binds (e.g. Mouse 4/5 on the middle bar)
+            -- keep mouse-button binds (e.g. Mouse 4/5 on the middle bar) and
+            -- controller binds (PAD1, SHIFT-PADDUP...; not NUMPAD keys)
             for _, k in ipairs(old) do
-                if not k:find("BUTTON%d") then SetBinding(k) end
+                local pad = k:find("^PAD") or k:find("%-PAD")
+                if not (k:find("BUTTON%d") or pad) then SetBinding(k) end
             end
         end
     end
