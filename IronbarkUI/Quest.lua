@@ -18,8 +18,17 @@
 -------------------------------------------------------------------------------
 local _, ns = ...
 
-local WIDTH, MAX_HEIGHT = 260, 460
+-- size: dragged with the corner grip, saved as questWidth / questHeight.
+-- The height is a ceiling: the tracker is as tall as its list up to that.
+local DEF_WIDTH, DEF_HEIGHT = 260, 460
+local MIN_WIDTH, MAX_WIDTH = 180, 520
+local MIN_HEIGHT, MAX_HEIGHT = 120, 1000
 local PAD = 8
+local resizing = false
+
+local function Clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
+local function Width() return Clamp(tonumber(ns.db.questWidth) or DEF_WIDTH, MIN_WIDTH, MAX_WIDTH) end
+local function MaxHeight() return Clamp(tonumber(ns.db.questHeight) or DEF_HEIGHT, MIN_HEIGHT, MAX_HEIGHT) end
 local FADE_ALPHA = 0.25
 local INDENT_QUEST, INDENT_OBJ = 10, 22
 local ZONE_GAP = 8
@@ -230,6 +239,12 @@ local function Menu(self)
                 wipe(Store("questZoneCollapsed"))
                 Queue()
             end)
+            if ns.db.questWidth or ns.db.questHeight then
+                root:CreateButton("Reset size", function()
+                    ns.db.questWidth, ns.db.questHeight = nil, nil
+                    Queue()
+                end)
+            end
         end
     end)
     return true
@@ -335,7 +350,7 @@ local function Set(parent, i, y, indent, font, text, r, g, b, right, rightColor,
     local rc = rightColor or { 0.35, 0.85, 0.35 }
     l.right:SetTextColor(rc[1], rc[2], rc[3])
     local rightW = right and (l.right:GetStringWidth() + 6) or 0
-    l.text:SetWidth(WIDTH - PAD * 2 - indent - rightW)
+    l.text:SetWidth(Width() - PAD * 2 - indent - rightW)
     l.text:SetText(text)
     l.text:SetTextColor(r, g, b)
     l:ClearAllPoints()
@@ -361,6 +376,7 @@ local function Draw()
     pending = false
     if not tracker then return end
     if not ns.db.questTracker then tracker:Hide() return end
+    tracker:SetWidth(Width())
 
     local zones, total = ReadQuestLog()
     local stopped = Store("questHidden")
@@ -424,15 +440,16 @@ local function Draw()
     end
     for k = i + 1, #lines do lines[k]:Hide() end
 
-    -- as tall as the list, up to MAX_HEIGHT; past that it scrolls
+    -- as tall as the list, up to the saved height; past that it scrolls
     bodyHeight = y
-    viewHeight = math.max(0, math.min(bodyHeight, MAX_HEIGHT - top - PAD))
+    viewHeight = math.max(0, math.min(bodyHeight, MaxHeight() - top - PAD))
     body:SetHeight(math.max(1, bodyHeight))
     view:ClearAllPoints()
     view:SetPoint("TOPLEFT", tracker, "TOPLEFT", 0, -top)
     view:SetPoint("TOPRIGHT", tracker, "TOPRIGHT", 0, -top)
     view:SetHeight(math.max(1, viewHeight))
-    tracker:SetHeight(top + viewHeight + PAD)
+    -- while the grip is dragged the box shows the full size being chosen
+    tracker:SetHeight(resizing and MaxHeight() or (top + viewHeight + PAD))
     ApplyScroll()
     tracker:Show()
 end
@@ -469,7 +486,7 @@ end
 local BG_SPEED = 0.15
 local function Tick()
     if not tracker or not tracker:IsShown() then return end
-    local over = tracker:IsMouseOver()
+    local over = resizing or tracker:IsMouseOver()
     -- background + border while hovered
     local a = bg:GetAlpha()
     local wantBg = over and 1 or 0
@@ -501,7 +518,7 @@ end
 local function Build()
     if tracker then return end
     tracker = CreateFrame("Frame", "IronbarkQuestTracker", UIParent)
-    tracker:SetWidth(WIDTH)
+    tracker:SetWidth(Width())
     tracker:SetPoint("TOPRIGHT", MinimapCluster or Minimap, "BOTTOMRIGHT", -4, -10)
     tracker:SetFrameStrata("LOW")
     -- Blizzard tooltip background + border, shown on hover
@@ -529,6 +546,50 @@ local function Build()
         scroll = scroll - delta * 36
         ApplyScroll()
     end)
+
+    -- Resize grip: bottom-left corner (the tracker hangs from its top-right),
+    -- Blizzard's chat grip mirrored. A child of the background, so it shows
+    -- and fades with it on mouseover.
+    local grip = CreateFrame("Button", nil, bg)
+    grip:SetSize(14, 14)
+    grip:SetPoint("BOTTOMLEFT", tracker, "BOTTOMLEFT", 3, 3)
+    grip:SetFrameLevel(tracker:GetFrameLevel() + 10)
+    local tex = grip:CreateTexture(nil, "OVERLAY")
+    tex:SetAllPoints()
+    tex:SetTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    tex:SetTexCoord(1, 0, 0, 1)
+    local function StopResize(self)
+        self:SetScript("OnUpdate", nil)
+        if not resizing then return end
+        resizing = false
+        Draw()
+    end
+    grip:SetScript("OnMouseDown", function(self, button)
+        if button ~= "LeftButton" then return end
+        local s = tracker:GetEffectiveScale()
+        local startX, startY = GetCursorPosition()
+        local startW, startH = tracker:GetWidth(), tracker:GetHeight()
+        self:SetScript("OnUpdate", function()
+            local x, y = GetCursorPosition()
+            if not resizing and x == startX and y == startY then return end -- a plain click changes nothing
+            local w = Clamp(math.floor(startW + (startX - x) / s + 0.5), MIN_WIDTH, MAX_WIDTH)
+            local h = Clamp(math.floor(startH + (startY - y) / s + 0.5), MIN_HEIGHT, MAX_HEIGHT)
+            if resizing and w == Width() and h == MaxHeight() then return end
+            resizing = true
+            ns.db.questWidth, ns.db.questHeight = w, h
+            Draw()
+        end)
+    end)
+    grip:SetScript("OnMouseUp", StopResize)
+    grip:SetScript("OnHide", StopResize)
+    grip:SetScript("OnEnter", function(self)
+        ns.QuestHover()
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:SetText("Drag to resize")
+        GameTooltip:AddLine("Right-click the Quests title to reset.", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
 function ns.RefreshQuest()

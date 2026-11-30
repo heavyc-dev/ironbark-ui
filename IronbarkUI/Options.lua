@@ -37,7 +37,8 @@ local function Build()
     Button("Revert everything", function() StaticPopup_Show("IRONBARKUI_REVERTALL") end,
         "Puts back everything Ironbark changed, from the copy saved when you applied it.")
     Checkbox("manageUIScale", "Let Ironbark set the UI scale",
-        "Ironbark sets the game's UI scale to the slider below. Off: keep your own.")
+        "Ironbark sets the game's UI scale to the slider below. Off: your own scale is put back and Ironbark leaves it alone.",
+        function() ns.ManageUIScaleChanged() end)
 
     -- UI scale: live once the layout is applied (it is the same layout at any
     -- scale); before that it is simply what Apply will use. The top of the
@@ -140,7 +141,7 @@ local function Build()
 
     Header("Quests")
     Checkbox("questTracker", "Ironbark quest tracker",
-        "Grouped by zone under the minimap. Click a zone to collapse, Ctrl-click to pin; Shift-click a quest to link it in chat; right-click a quest, zone or the title for a menu (stop tracking, share, abandon...). Mouse wheel scrolls.",
+        "Grouped by zone under the minimap. Click a zone to collapse, Ctrl-click to pin; Shift-click a quest to link it in chat; right-click a quest, zone or the title for a menu (stop tracking, share, abandon...). Mouse wheel scrolls. Drag its bottom-left corner to resize.",
         function() if ns.RefreshQuest then ns.RefreshQuest() end end)
 
     Checkbox("gatherPopups", "Gathering pop-ups",
