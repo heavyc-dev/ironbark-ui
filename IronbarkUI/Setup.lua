@@ -41,7 +41,7 @@ function ns.ApplyAll()
         local ran, ok = false, false
         if ns.ApplyPreset then ran, ok = ns.Try("layout", ns.ApplyPreset, "ironbark") end
         ns.db.applyFailed = Failed()
-        if not (ran and ok) then ReloadUI() end
+        if not (ran and ok) then ns.Reload() end
     end
     if not (ns.ChatSetup and ns.Try("chat tabs", ns.ChatSetup, Finish)) then Finish() end
 end
@@ -58,7 +58,7 @@ function ns.RevertAll()
         ns.Revert() -- Edit Mode layout + game settings; reloads
     else
         ns.Print("Reverted. Reloading...")
-        ReloadUI()
+        ns.Reload()
     end
 end
 

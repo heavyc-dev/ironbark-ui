@@ -111,6 +111,31 @@ function ns.Try(label, fn, ...)
     return TryDone(label, xpcall(fn, OnError, ...))
 end
 
+-- Reload; if the game refuses (a reload asked for from a timer rather than a
+-- click can be blocked), ask with a button instead: the click is allowed.
+function ns.Reload(why)
+    C_Timer.After(0.5, function() -- never runs when the reload went through
+        StaticPopup_Show("IRONBARKUI_RELOAD", why or "Ironbark is applied.")
+    end)
+    ReloadUI()
+end
+
+-- "Interface action failed because of an AddOn": note which call the game
+-- refused (it is not a Lua error, so nothing else reports it).
+local blocked = CreateFrame("Frame")
+blocked:RegisterEvent("ADDON_ACTION_FORBIDDEN")
+blocked:RegisterEvent("ADDON_ACTION_BLOCKED")
+blocked:SetScript("OnEvent", function(_, event, addon, func)
+    if addon ~= ADDON then return end
+    local log = ns.db and ns.db.errorLog
+    if log then
+        log[#log + 1] = ("%s | %s | %s | %s"):format(date("%m/%d %H:%M:%S"), event, tostring(func),
+            debugstack and debugstack(2, 8, 0) or "")
+        while #log > 30 do table.remove(log, 1) end
+    end
+    print("|cff8fbc5aIronbark UI|r: the game refused |cffff5555" .. tostring(func) .. "|r (noted for support).")
+end)
+
 -------------------------------------------------------------------------------
 --  Combat queue: protected work (Edit Mode writes, frame anchors) waits for
 --  PLAYER_REGEN_ENABLED. Keyed so repeated requests collapse into one.

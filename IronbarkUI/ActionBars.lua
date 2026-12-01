@@ -620,15 +620,16 @@ end
 local PickupSpellFn = (C_Spell and C_Spell.PickupSpell) or PickupSpell
 local PickupItemFn = (C_Item and C_Item.PickupItem) or PickupItem
 
--- The spellbook's own entry for a spell name (the last one: highest rank).
--- Picking it up from there puts exactly what the spellbook shows on the bar.
+-- The spell id of the spellbook's own entry for a spell name (the last one:
+-- highest rank). Picking that id up puts exactly what the spellbook shows on
+-- the bar. (Not PickupSpellBookItem: this client may block it for addons.)
 -- A lookup by name alone can land on another spell that shares the name:
 -- professions have one per skill tier (Apprentice, Journeyman...), and the
 -- wrong one sits on the bar with the wrong icon.
-local function SpellBookIndex(name)
+local function SpellBookSpell(name)
     local SB = C_SpellBook
     if not (SB and SB.GetNumSpellBookSkillLines and SB.GetSpellBookSkillLineInfo and SB.GetSpellBookItemInfo
-        and SB.PickupSpellBookItem and Enum and Enum.SpellBookSpellBank and Enum.SpellBookItemType) then
+        and Enum and Enum.SpellBookSpellBank and Enum.SpellBookItemType) then
         return nil
     end
     local bank, found = Enum.SpellBookSpellBank.Player, nil
@@ -636,7 +637,7 @@ local function SpellBookIndex(name)
         local item = SB.GetSpellBookItemInfo(i, bank)
         if item and item.itemType == Enum.SpellBookItemType.Spell and not item.isOffSpec
             and item.name == name then
-            found = i
+            found = item.spellID or item.actionID
         end
     end
     for line = 1, SB.GetNumSpellBookSkillLines() or 0 do
@@ -650,7 +651,7 @@ local function SpellBookIndex(name)
     for _, r in ipairs(ProfessionRanges()) do
         for i = r.offset + 1, r.offset + r.count do Check(i) end
     end
-    return found, bank
+    return found
 end
 
 -- puts the wanted thing on the cursor; returns true + the name it took (an
@@ -659,8 +660,8 @@ local function PickOne(kind, name, avoid)
     ClearCursor()
     if kind == "spell" then
         -- the spellbook entry first
-        local ok, index, bank = pcall(SpellBookIndex, name)
-        if ok and index then pcall(C_SpellBook.PickupSpellBookItem, index, bank) end
+        local ok, id = pcall(SpellBookSpell, name)
+        if ok and id then pcall(PickupSpellFn, id) end
         -- else by name: resolves to your highest known rank; unknown spells pick up nothing
         local info = not GetCursorInfo() and C_Spell.GetSpellInfo(name)
         if info and info.spellID and (not IsPlayerSpell or IsPlayerSpell(info.spellID)
