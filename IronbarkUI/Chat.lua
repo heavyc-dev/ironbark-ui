@@ -706,7 +706,7 @@ function ns.ChatSetup(onDone)
     if not ns.db.chatBackup then ns.db.chatBackup = SnapshotChat() end
     for _, ch in ipairs(JOIN) do pcall(JoinPermanentChannel, ch) end
 
-    C_Timer.After(1, function() -- let channel joins land before routing them
+    local function Build()
         local dockIndex = 3 -- after General (1) and Combat Log (2)
         for _, tab in ipairs(TABS) do
             local cf
@@ -742,7 +742,10 @@ function ns.ChatSetup(onDone)
         end
         if FCF_SelectDockFrame then FCF_SelectDockFrame(ChatFrame1) end
         ns.Print("Chat tabs set: General, Combat Log, Social, World, Loot.")
-        if onDone then onDone() end
+    end
+    C_Timer.After(1, function() -- let channel joins land before routing them
+        ns.Try("chat tabs", Build)
+        if onDone then onDone() end -- even after an error: Apply still has to finish
     end)
 end
 
