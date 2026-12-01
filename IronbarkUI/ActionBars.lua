@@ -163,6 +163,23 @@ end
 --  37-48 Right 2, 49-60 Bottom Right (Bar 3), 61-72 Bottom Left (Bar 2),
 --  73-84 Cat, 85-96 Prowl, 97-108 Bear, 109-120 Moonkin.
 -------------------------------------------------------------------------------
+-- Where each of your professions keeps its entries in the spellbook (the
+-- Professions page is not one of the spellbook's tabs): { name, offset, count }.
+local function ProfessionRanges()
+    local out = {}
+    if not (GetProfessions and GetProfessionInfo) then return out end
+    local profs = { GetProfessions() } -- may have gaps: a slot you haven't trained
+    for i = 1, 8 do
+        if profs[i] then
+            local ok, name, _, _, _, count, offset = pcall(GetProfessionInfo, profs[i])
+            if ok and type(count) == "number" and type(offset) == "number" then
+                out[#out + 1] = { name = name, offset = offset, count = count }
+            end
+        end
+    end
+    return out
+end
+
 local SLOT_GROUPS = {
     { 1, "Bar1" }, { 13, "Bar1 page2" }, { 25, "Right" }, { 37, "Right2" },
     { 49, "Bar3 (bottom)" }, { 61, "Bar2 (middle)" }, { 73, "Cat" },
@@ -191,6 +208,20 @@ function ns.DumpBars()
             if name then parts[#parts + 1] = (i + 1) .. "=" .. name end
         end
         if #parts > 0 then out[#out + 1] = g[2] .. ": " .. table.concat(parts, ", ") end
+    end
+    -- the Professions page, to compare with what sits on the bars
+    local SB, bank = C_SpellBook, Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player
+    for _, r in ipairs(ProfessionRanges()) do
+        local parts = {}
+        for i = r.offset + 1, r.offset + r.count do
+            local ok, item = pcall(SB.GetSpellBookItemInfo, i, bank)
+            if ok and item then
+                parts[#parts + 1] = ("%s [%s icon %s type %s]"):format(tostring(item.name),
+                    tostring(item.spellID or item.actionID), tostring(item.iconID), tostring(item.itemType))
+            end
+        end
+        out[#out + 1] = ("Profession %s (book %d+%d): %s"):format(tostring(r.name), r.offset, r.count,
+            table.concat(parts, ", "))
     end
     ns.db.barDump = out
     for _, line in ipairs(out) do print("|cff8fbc5aIBUI|r " .. line) end
@@ -601,17 +632,23 @@ local function SpellBookIndex(name)
         return nil
     end
     local bank, found = Enum.SpellBookSpellBank.Player, nil
+    local function Check(i)
+        local item = SB.GetSpellBookItemInfo(i, bank)
+        if item and item.itemType == Enum.SpellBookItemType.Spell and not item.isOffSpec
+            and item.name == name then
+            found = i
+        end
+    end
     for line = 1, SB.GetNumSpellBookSkillLines() or 0 do
         local info = SB.GetSpellBookSkillLineInfo(line)
         if info and not info.isGuild and not info.offSpecID then
-            for i = info.itemIndexOffset + 1, info.itemIndexOffset + info.numSpellBookItems do
-                local item = SB.GetSpellBookItemInfo(i, bank)
-                if item and item.itemType == Enum.SpellBookItemType.Spell and not item.isOffSpec
-                    and item.name == name then
-                    found = i
-                end
-            end
+            for i = info.itemIndexOffset + 1, info.itemIndexOffset + info.numSpellBookItems do Check(i) end
         end
+    end
+    -- the Professions page keeps its entries outside those tabs; checked last,
+    -- so a profession's own entry wins over anything else with its name
+    for _, r in ipairs(ProfessionRanges()) do
+        for i = r.offset + 1, r.offset + r.count do Check(i) end
     end
     return found, bank
 end
@@ -694,8 +731,9 @@ function ns.Arrange(quiet) -- quiet: no reload prompt (the setup flow reloads on
                 PickupAction(slot)
                 ClearCursor()
             else
-                local ok, name = PickUp(entry, placed)
-                if ok then
+                -- one button failing must not stop the ones after it
+                local ran, ok, name = ns.Try("bars: " .. EntryLabel(entry), PickUp, entry, placed)
+                if ran and ok then
                     PlaceAction(slot)
                     ClearCursor() -- whatever was there before is dropped
                     placed[slot], placedName[slot] = entry, name
