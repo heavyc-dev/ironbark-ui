@@ -78,6 +78,65 @@ function ns.Print(msg, ...)
 end
 
 -------------------------------------------------------------------------------
+--  ns.Try(label, fn, ...): run one step; an error is printed, kept in the
+--  saved settings (errorLog, readable from SavedVariables after a /reload) and
+--  noted in ns.failed, and the caller carries on. Returns true + fn's results,
+--  or false.
+-------------------------------------------------------------------------------
+local printed = {}
+
+local function OnError(err)
+    return tostring(err) .. "\n" .. (debugstack and debugstack(2, 6, 0) or "")
+end
+
+local function TryDone(label, ok, ...)
+    if ok then return true, ... end
+    local text = tostring((...))
+    local first = text:match("^[^\n]*") or text
+    ns.failed = ns.failed or {}
+    ns.failed[#ns.failed + 1] = label
+    local log = ns.db and ns.db.errorLog
+    if log then
+        log[#log + 1] = ("%s | %s | %s"):format(date("%m/%d %H:%M:%S"), label, text)
+        while #log > 30 do table.remove(log, 1) end
+    end
+    if not printed[first] then -- the same error on every button: say it once
+        printed[first] = true
+        print("|cff8fbc5aIronbark UI|r: |cffff5555error|r in " .. label .. ": " .. first)
+    end
+    return false
+end
+
+function ns.Try(label, fn, ...)
+    return TryDone(label, xpcall(fn, OnError, ...))
+end
+
+-- Reload; if the game refuses (a reload asked for from a timer rather than a
+-- click can be blocked), ask with a button instead: the click is allowed.
+function ns.Reload(why)
+    C_Timer.After(0.5, function() -- never runs when the reload went through
+        StaticPopup_Show("IRONBARKUI_RELOAD", why or "Ironbark is applied.")
+    end)
+    ReloadUI()
+end
+
+-- "Interface action failed because of an AddOn": note which call the game
+-- refused (it is not a Lua error, so nothing else reports it).
+local blocked = CreateFrame("Frame")
+blocked:RegisterEvent("ADDON_ACTION_FORBIDDEN")
+blocked:RegisterEvent("ADDON_ACTION_BLOCKED")
+blocked:SetScript("OnEvent", function(_, event, addon, func)
+    if addon ~= ADDON then return end
+    local log = ns.db and ns.db.errorLog
+    if log then
+        log[#log + 1] = ("%s | %s | %s | %s"):format(date("%m/%d %H:%M:%S"), event, tostring(func),
+            debugstack and debugstack(2, 8, 0) or "")
+        while #log > 30 do table.remove(log, 1) end
+    end
+    print("|cff8fbc5aIronbark UI|r: the game refused |cffff5555" .. tostring(func) .. "|r (noted for support).")
+end)
+
+-------------------------------------------------------------------------------
 --  Combat queue: protected work (Edit Mode writes, frame anchors) waits for
 --  PLAYER_REGEN_ENABLED. Keyed so repeated requests collapse into one.
 -------------------------------------------------------------------------------
@@ -117,6 +176,7 @@ ev:SetScript("OnEvent", function(_, event, arg1)
         end
         CopyDefaults(ns.defaults, IronbarkUIDB)
         ns.db = IronbarkUIDB
+        if type(ns.db.errorLog) ~= "table" then ns.db.errorLog = {} end
     elseif event == "PLAYER_LOGIN" then
         for _, fn in ipairs(initCallbacks) do
             local ok, err = pcall(fn)

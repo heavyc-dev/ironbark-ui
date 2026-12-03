@@ -28,16 +28,22 @@ function ns.ApplyAll()
     ns.db.welcomed = true
     ns.Print("Saving your current settings and applying Ironbark...")
 
-    if ns.ApplyKeybinds then ns.ApplyKeybinds() end
-    if ns.Arrange and ns.HasArrangeLayout and ns.HasArrangeLayout() then ns.Arrange(true) end
+    -- each step on its own: an error in one is reported and the rest still run
+    ns.failed = {}
+    local function Failed() return #ns.failed > 0 and table.concat(ns.failed, ", ") or nil end
+    if ns.ApplyKeybinds then ns.Try("keybinds", ns.ApplyKeybinds) end
+    if ns.Arrange and ns.HasArrangeLayout and ns.HasArrangeLayout() then ns.Try("bars", ns.Arrange, true) end
 
     -- chat tabs need a moment (channel joins); the layout reloads at the end
     local function Finish()
+        ns.db.applyFailed = Failed() -- said again after the reload
         -- the layout step reloads; if it can't run, reload anyway so the rest lands
-        local ok = ns.ApplyPreset and ns.ApplyPreset("ironbark")
-        if not ok then ReloadUI() end
+        local ran, ok = false, false
+        if ns.ApplyPreset then ran, ok = ns.Try("layout", ns.ApplyPreset, "ironbark") end
+        ns.db.applyFailed = Failed()
+        if not (ran and ok) then ns.Reload() end
     end
-    if ns.ChatSetup then ns.ChatSetup(Finish) else Finish() end
+    if not (ns.ChatSetup and ns.Try("chat tabs", ns.ChatSetup, Finish)) then Finish() end
 end
 
 function ns.RevertAll()
@@ -52,7 +58,7 @@ function ns.RevertAll()
         ns.Revert() -- Edit Mode layout + game settings; reloads
     else
         ns.Print("Reverted. Reloading...")
-        ReloadUI()
+        ns.Reload()
     end
 end
 
@@ -106,6 +112,14 @@ StaticPopupDialogs["IRONBARKUI_LAYOUTUPDATE"] = {
 ns.OnLogin(function()
     -- earlier versions marked a finished apply as appliedOnce
     if ns.db.appliedOnce then ns.db.welcomed = true end
+    -- the last Apply hit an error (the message itself scrolled away with the reload)
+    if ns.db.applyFailed then
+        local what = ns.db.applyFailed
+        ns.db.applyFailed = nil
+        C_Timer.After(4, function()
+            ns.Print("|cffff5555Apply hit an error in: %s.|r The rest was applied; the details are saved for support.", what)
+        end)
+    end
     if not ns.db.welcomed then
         C_Timer.After(3, function() StaticPopup_Show("IRONBARKUI_WELCOME") end)
     elseif ns.db.revert and (ns.db.layoutVersion or 1) < (ns.LAYOUT_VERSION or 1) then
