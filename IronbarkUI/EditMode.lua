@@ -554,7 +554,7 @@ function ns.ApplyPreset(key)
     else
         ns.db.skippedSettings = nil
     end
-    ReloadUI()
+    ns.Reload()
     return true
 end
 
@@ -613,7 +613,7 @@ function ns.Revert()
     ns.db.revert = nil
     ns.db.appliedOnce = true -- don't prompt again after reverting
     ns.Print("Reverted. Reloading...")
-    ReloadUI()
+    ns.Reload()
 end
 
 -- (the welcome / apply-everything / revert-everything flow lives in Setup.lua)
