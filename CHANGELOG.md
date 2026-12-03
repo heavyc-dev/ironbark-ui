@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.9
+
+- Apply: no more "Interface action failed". Bar spells are picked up by the
+  spell id of their spellbook entry (the game could refuse the way 1.1.8 did
+  it), and if the game refuses the reload at the end, a Reload button is
+  shown instead.
+- Bar spells: professions are taken from the Professions page of the
+  spellbook, so they land with the icon your spellbook shows.
+- Apply: an error in one step (keybinds, bars, chat tabs, layout) or on one
+  button no longer stops the rest. It is named in chat, again after the
+  reload, and saved for support.
+- `/ibui bars` also lists the Professions page.
+
 ## 1.1.8
 
 - Bar spells: spells are taken from their spellbook entry, so professions
