@@ -302,6 +302,8 @@ local function GlowOff(f)
 end
 
 
+local BuffClicked -- set further down: a reminder icon was clicked
+
 -- Each icon is a secure spell button: click to cast the buff on that unit.
 -- Created, configured and shown only out of combat.
 local function Icon(h, i)
@@ -335,6 +337,7 @@ local function Icon(h, i)
         f:SetPoint("RIGHT", h.icons[i - 1], "LEFT", -PAD, 0)
     end
     f:HookScript("OnHide", GlowOff)
+    f:SetScript("PostClick", function(self) if BuffClicked then BuffClicked(self) end end)
     h.icons[i] = f
     return f
 end
@@ -987,6 +990,44 @@ local function Queue()
     end)
 end
 
+-- You clicked a buff icon in combat. The cast that follows can come with its
+-- spell and target hidden (then OnBuffCast above can't place it), so the
+-- click itself says which slot it was: your next successful cast, within a
+-- few seconds, clears that slot. A cast that fails leaves the icon up.
+local CLICK_WINDOW = 4 -- seconds from the click to the cast landing
+local clicked          -- { slot, at }
+
+BuffClicked = function(f)
+    local s = f.slot
+    if not (s and s.buff) or not InCombatLockdown() then return end
+    clicked = { slot = s, at = GetTime() }
+end
+
+local function ClickLanded(id)
+    local c = clicked
+    if not c then return end
+    if GetTime() - c.at > CLICK_WINDOW then clicked = nil return end
+    -- a spell that can be read and isn't this slot's: something else you cast
+    if id and not isSecret(id) then
+        local ok, name = pcall(C_Spell.GetSpellName, id)
+        if ok and name and not isSecret(name) and name ~= c.slot.cast
+            and not (c.slot.buff.names and c.slot.buff.names[name]) then
+            return
+        end
+    end
+    clicked = nil
+    c.slot.missing = false
+    Queue()
+end
+
+-- the clicked cast didn't go off (range, mana, line of sight): keep the icon.
+-- A failed extra click while the cast is still going doesn't count.
+local function ClickFailed()
+    if not clicked then return end
+    if UnitCastingInfo and UnitCastingInfo("player") then return end
+    clicked = nil
+end
+
 function ns.RefreshBuffReminders()
     Resolve()
     Update()
@@ -1040,6 +1081,7 @@ ev:SetScript("OnEvent", function(_, event, unit, a2, a3, a4)
     if event == "UNIT_SPELLCAST_SENT" or event == "UNIT_SPELLCAST_SUCCEEDED" then
         if unit ~= "player" or not InCombatLockdown() then return end
         local id = event == "UNIT_SPELLCAST_SENT" and a4 or a3
+        if event == "UNIT_SPELLCAST_SUCCEEDED" then ClickLanded(id) end
         if not id or isSecret(id) then return end
         local spell = C_Spell.GetSpellName(id)
         if not spell then return end
@@ -1051,6 +1093,11 @@ ev:SetScript("OnEvent", function(_, event, unit, a2, a3, a4)
         end
         if buffSentTo[spell] == nil then return end
         pcall(OnBuffCast, spell)
+    end
+    if event == "UNIT_SPELLCAST_FAILED" or event == "UNIT_SPELLCAST_FAILED_QUIET"
+        or event == "UNIT_SPELLCAST_INTERRUPTED" then
+        if unit == "player" then ClickFailed() end
+        return
     end
     if event == "SPELLS_CHANGED" or event == "LEARNED_SPELL_IN_TAB" then Resolve() ResolveHots() end
     if event == "GROUP_ROSTER_UPDATE" and not InCombatLockdown() then wipe(lastHad) end
@@ -1067,7 +1114,8 @@ ns.OnLogin(function()
     for _, e in ipairs({ "UNIT_AURA", "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD",
         "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "SPELLS_CHANGED", "UNIT_CONNECTION",
         "UNIT_FLAGS", "PLAYER_ROLES_ASSIGNED", "UNIT_INVENTORY_CHANGED",
-        "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED" }) do
+        "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED",
+        "UNIT_SPELLCAST_FAILED_QUIET", "UNIT_SPELLCAST_INTERRUPTED" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
     if CompactPartyFrame then CompactPartyFrame:HookScript("OnShow", Queue) end
