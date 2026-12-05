@@ -212,7 +212,7 @@ local HELP = {
     { "/ibui arrange [undo]", "your class's bar layout" },
     { "/ibui keybinds [undo]", "1-5 Q E R F Z X Tab, Shift and Ctrl rows" },
     { "/ibui chatsetup [undo]", "chat tabs: General, Combat Log, Social, World, Loot" },
-    { "/ibui copy", "open the current chat tab's text to copy (Ctrl+C)" },
+    { "/ibui copy", "list the current chat tab's recent messages; pick some, Ctrl+C" },
     { "/ibui meters", "show / hide the meters now" },
     { "/ibui buffs test", "preview every buff reminder icon" },
     { "/ibui probe", "support: 40s of notes on heals and auras, saved on /reload" },
