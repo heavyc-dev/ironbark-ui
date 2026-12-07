@@ -10,7 +10,7 @@
   a section title.
 - Bags: in Sections view, drag an item onto another to put it in front of it
   (onto the empty slot ending a section: at its end); dragging into another
-  section moves it there. The broom keeps that order.
+  section moves it there. The broom puts everything back in the usual order.
 - Bags: the footer shows used/total slots.
 - Bags: Sell junk button at merchants (grey items and what you marked).
 - Bags: item levels on weapons and armor (option), stacks of the same item

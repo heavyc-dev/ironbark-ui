@@ -253,6 +253,10 @@ end
 function ns.SortBags()
     if sorter then return StopSort("Sort cancelled.") end
     if InCombatLockdown() then return ns.Print("Can't sort bags in combat.") end
+    -- the broom tidies everything: the order you dragged items into goes too
+    -- (pins, junk marks and chosen sections stay)
+    wipe(ns.db.bagOrder)
+    Refresh()
     sortSteps = 0
     if win and win.SortButton then win.SortButton:SetButtonState("PUSHED", true) end
     sorter = C_Timer.NewTicker(0.08, SortStep)
@@ -881,7 +885,7 @@ local function Build()
     sort:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Sort by category")
-        GameTooltip:AddLine("Moves items into Pinned, Equipment, Consumables, Quest, Gathering, Reagents, Other, Junk order. Click again to cancel.", 1, 1, 1, true)
+        GameTooltip:AddLine("Moves items into Pinned, Equipment, Consumables, Quest, Gathering, Reagents, Other, Junk order, and puts items you dragged around back in the usual order. Click again to cancel.", 1, 1, 1, true)
         GameTooltip:AddLine("Hold Alt and click an item to pin it; Alt-right-click to mark it as junk or move it to a section.", 0.56, 0.74, 0.35, true)
         GameTooltip:Show()
     end)
