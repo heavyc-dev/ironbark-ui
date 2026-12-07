@@ -9,9 +9,11 @@
 --     across the bar over those 5 seconds.
 --
 --  2. Regen displays: how MUCH mana is coming back right now. While this is
---     being tried out there are twelve of them, lettered so they can be told
---     apart (/ibui mana):
+--     being tried out there are thirteen of them, lettered so they can be
+--     told apart (/ibui mana). T, the tide, is the one that is on:
 --
+--       T  tide under the mana bar           water whose level is your regen
+--                                            (see "Tide" below)
 --       A  strip under the mana bar          two-tone bar
 --       B  bar under the cast bar            two-tone bar + five second spark
 --       C  its own bar (drag it)             two-tone bar + five second spark
@@ -286,10 +288,163 @@ local function CastBar()
 end
 
 -------------------------------------------------------------------------------
+--  Tide (display T): water in a shallow channel under the mana bar.
+--
+--    * the water LEVEL is how much mana is coming back right now
+--    * each regen tick pours in at the left and sends a ripple along it,
+--      bigger for a bigger tick
+--    * casting drops the level to what you keep while casting; the water
+--      sloshes down to it, and a faint tide mark stays at your full regen
+--      until the five seconds are over
+--    * the swell rolls faster the more regen there is; no regen, no water
+--
+--  The surface is a row of springs (each column is pulled toward the level
+--  and tugs its neighbours), which is what makes it move like water rather
+--  than like a graph. It is drawn as thin columns in the mana bar's own blue,
+--  lighter at the surface, with the surface itself traced by a line.
+-------------------------------------------------------------------------------
+local TIDE_H = 12
+local TIDE_STEP = 1 / 60                -- the springs run at a fixed rate
+local TENSION, DAMPING, SPREAD = 0.022, 0.035, 0.22
+
+local function TideLayout(f, n, w)
+    f.n = n
+    local cw = w / n
+    local mana = PowerBarColor and PowerBarColor.MANA
+    local r, g, b = mana and mana.r or 0.12, mana and mana.g or 0.38, mana and mana.b or 0.95
+    for i = 1, n do
+        local col = f.cols[i]
+        if not col then
+            col = f:CreateTexture(nil, "ARTWORK", nil, 1)
+            col:SetColorTexture(1, 1, 1, 1)
+            if col.SetGradient and CreateColor then -- deep at the bottom, light at the surface
+                col:SetGradient("VERTICAL", CreateColor(r * 0.45, g * 0.45, b * 0.6, 0.95),
+                    CreateColor(r + (1 - r) * 0.4, g + (1 - g) * 0.4, b + (1 - b) * 0.4, 0.92))
+            else
+                col:SetVertexColor(r, g, b, 0.9)
+            end
+            f.cols[i] = col
+            f.y[i], f.v[i] = f.y[i] or 0, 0
+        end
+        col:ClearAllPoints()
+        col:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", (i - 1) * cw, 0)
+        col:SetWidth(cw + 0.05) -- a hair of overlap: no seams between columns
+        if i < n and f.CreateLine and not f.lines[i] then
+            local line = f:CreateLine(nil, "OVERLAY")
+            line:SetColorTexture(1, 1, 1, 1)
+            line:SetThickness(1.4)
+            f.lines[i] = line
+        end
+    end
+    for i = n + 1, #f.cols do
+        f.cols[i]:Hide()
+        if f.lines[i] then f.lines[i]:Hide() end
+    end
+    if f.lines[n] then f.lines[n]:Hide() end
+end
+
+local function TideUpdate(f, elapsed)
+    local w, h = f:GetWidth(), f:GetHeight()
+    if not w or w < 6 then return end
+    local n = math.max(3, math.min(120, math.floor(w / 2)))
+    if n ~= f.n then TideLayout(f, n, w) end
+    local cw = w / n
+    local y, v, top = f.y, f.v, f.top
+
+    local function Level(lively) return lively > 0.01 and h * (0.15 + 0.75 * lively) or 0 end
+    local level = Level(S.now)
+
+    -- a regen tick pours in at the left
+    if S.flash > f.lastFlash then
+        local push = 0.5 + 0.9 * S.now -- lifts the left end by about 1 to 3 pixels
+        for i = 1, math.min(4, n) do v[i] = v[i] + push * (5 - i) / 4 end
+    end
+    f.lastFlash = S.flash
+
+    f.acc = math.min(0.1, f.acc + (elapsed or 0))
+    while f.acc >= TIDE_STEP do
+        f.acc = f.acc - TIDE_STEP
+        for i = 1, n do
+            v[i] = v[i] + TENSION * (level - y[i]) - DAMPING * v[i]
+            y[i] = y[i] + v[i]
+        end
+        for _ = 1, 2 do -- each column drags its neighbours: this is what carries a ripple along
+            for i = 2, n do
+                local d = SPREAD * (y[i] - y[i - 1])
+                v[i - 1], y[i - 1] = v[i - 1] + d, y[i - 1] + d * 0.5
+                v[i], y[i] = v[i] - d, y[i] - d * 0.5
+            end
+        end
+    end
+
+    -- the standing swell: rolls faster and a little taller with more regen
+    f.time = f.time + (elapsed or 0) * (0.8 + 3 * S.now)
+    local swell = level > 0 and (0.3 + 1.2 * S.now) or 0
+    for i = 1, n do
+        local yy = y[i] + swell * (math.sin(i * 0.33 - f.time * 1.6) + 0.4 * math.sin(i * 0.14 + f.time))
+        yy = math.max(0, math.min(h, yy))
+        top[i] = yy
+        local col = f.cols[i]
+        if yy < 0.3 then
+            col:Hide()
+        else
+            col:SetHeight(yy)
+            col:Show()
+        end
+    end
+    local shine = 0.7 + 0.3 * S.flash
+    for i = 1, n - 1 do
+        local line = f.lines[i]
+        if line then
+            if top[i] < 0.3 and top[i + 1] < 0.3 then
+                line:Hide()
+            else
+                line:SetStartPoint("BOTTOMLEFT", f, (i - 0.5) * cw, top[i])
+                line:SetEndPoint("BOTTOMLEFT", f, (i + 0.5) * cw, top[i + 1])
+                line:SetVertexColor(S.r, S.g, S.b, shine)
+                line:Show()
+            end
+        end
+    end
+
+    -- tide mark: where the water stood before you cast
+    local full = Level(S.base)
+    local marked = S.inFive and full > level + 1.5
+    f.mark:SetShown(marked)
+    if marked then
+        f.mark:ClearAllPoints()
+        f.mark:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, math.min(h - 1, full))
+        f.mark:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, math.min(h - 1, full))
+        f.mark:SetVertexColor(S.r, S.g, S.b, 0.3)
+    end
+end
+
+-------------------------------------------------------------------------------
 --  The displays. build() returns the display's frame (or nil if what it sits
 --  on doesn't exist); update(frame) redraws it from S.
 -------------------------------------------------------------------------------
 local DISPLAYS = {
+    { key = "t", name = "tide under the mana bar", update = TideUpdate, build = function()
+        local bar = ManaBar()
+        if not bar then return end
+        local f = CreateFrame("Frame", nil, bar)
+        f:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -1)
+        f:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT", 0, -1)
+        f:SetHeight(TIDE_H)
+        f:SetFrameLevel(bar:GetFrameLevel() + 3)
+        if f.SetClipsChildren then f:SetClipsChildren(true) end
+        local bg = f:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints(f)
+        bg:SetColorTexture(0, 0, 0, 0.45)
+        f.mark = f:CreateTexture(nil, "ARTWORK", nil, 3)
+        f.mark:SetColorTexture(1, 1, 1, 1)
+        f.mark:SetHeight(1)
+        f.mark:Hide()
+        f.cols, f.lines, f.y, f.v, f.top = {}, {}, {}, {}, {}
+        f.acc, f.time, f.lastFlash = 0, 0, 0
+        return f
+    end },
+
     { key = "a", name = "strip under the mana bar", update = GaugeUpdate, build = function()
         local bar = ManaBar()
         if not bar then return end
@@ -687,6 +842,10 @@ function ns.RefreshManaRegen()
         ns.db.manaSet = 2
         for _, d in ipairs(DISPLAYS) do ns.db.manaShow[d.key] = d.key >= "i" end
     end
+    if ns.db.manaSet < 3 then -- the tide was the one that was wanted: just that, no letters
+        ns.db.manaSet, ns.db.manaLabels = 3, false
+        for _, d in ipairs(DISPLAYS) do ns.db.manaShow[d.key] = d.key == "t" end
+    end
 
     ev:UnregisterAllEvents()
     local sweep, flow = ns.db.manaRegenSweep, ns.db.manaRegenFlow
@@ -727,7 +886,7 @@ function ns.ManaCommand(arg)
             if BY_KEY[letter] then picked[letter] = true end
         end
         if not next(picked) then
-            return ns.Print("Mana displays: use letters a to l, or all / none / labels / test.")
+            return ns.Print("Mana displays: use letters a to l or t, or all / none / labels / test.")
         end
         for _, d in ipairs(DISPLAYS) do ns.db.manaShow[d.key] = picked[d.key] or false end
     end

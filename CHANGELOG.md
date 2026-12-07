@@ -2,8 +2,12 @@
 
 ## Unreleased
 
-- Mana regen displays (being tried out): twelve lettered ways of showing how
-  much mana is coming back. Bars: a strip under the mana bar, under the cast
+- Mana regen tide: water in a shallow channel under your mana bar. Its level
+  is how much mana is coming back; each regen tick pours in at the left and
+  ripples along it; casting drops it to what you keep while casting, with a
+  tide mark left at your full regen for the five seconds. Option under Frames.
+- Mana regen, other displays (still available through `/ibui mana`): twelve
+  more lettered ways of showing the same thing. Bars: a strip under the mana bar, under the cast
   bar, a free bar, a gauge beside the player frame, pips, a dial on the
   portrait, a line over Action Bar 1 and a tick meter. Not bars: a marker
   ahead of your mana showing where you will be in five seconds, a glow under

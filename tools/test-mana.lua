@@ -34,7 +34,8 @@ function Frame:SetAlpha(a) self.alpha = a end
 function Frame:SetWidth(w) assert(type(w) == "number" and w > 0, "SetWidth needs a positive number") end
 local function Region() return setmetatable({ scripts = {}, shown = true }, Frame) end
 Frame.CreateTexture, Frame.CreateFontString, Frame.GetStatusBarTexture = Region, Region, Region
-Frame.CreateMaskTexture = Region
+Frame.CreateMaskTexture, Frame.CreateLine = Region, Region
+function Frame:SetHeight(h) assert(type(h) == "number" and h == h and h > 0, "SetHeight needs a positive number") end
 function CreateColor(r, g, b, a) return { r = r, g = g, b = b, a = a } end
 
 function CreateFrame(kind, name, parent, template)
