@@ -122,7 +122,7 @@ local function Build()
         "Keep an empty cast bar frame on screen between casts.",
         function() if ns.UpdateCastGhost then ns.UpdateCastGhost() end end)
     Checkbox("manaRegenFlow", "Mana regen on the mana bar",
-        "A thin strip under your mana bar shows how much mana is coming back: it fills further the higher your regen, and brightens each time mana comes back. After a spell it shrinks to what you still get while casting (mana per 5, talents), with a notch left where your full regen is. Gold means far above normal, like drinking.",
+        "Shows how much mana is coming back. While this is being tried out there are eight lettered displays (strip under the mana bar, under the cast bar, a free bar, beside your frame, pips, a portrait dial, over Action Bar 1, a tick meter): /ibui mana lists them, /ibui mana a c keeps only those, /ibui mana test previews every state. Solid is the regen you keep while casting, pale is the rest; gold means far above normal, like drinking.",
         function() if ns.RefreshManaRegen then ns.RefreshManaRegen() end end)
     Checkbox("tooltipCursor", "Tooltips follow mouse",
         "Tooltips that normally sit in the bottom-right corner appear beside your cursor instead. Off: they stay in the corner, above the meters.")

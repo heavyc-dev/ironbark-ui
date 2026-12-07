@@ -222,6 +222,7 @@ local HELP = {
     { "/ibui chatsetup [undo]", "chat tabs: General, Combat Log, Social, World, Loot" },
     { "/ibui copy", "list the current chat tab's recent messages; pick some, Ctrl+C" },
     { "/ibui meters", "show / hide the meters now" },
+    { "/ibui mana [a-h | all | none | labels | test]", "mana regen displays: list, pick, preview" },
     { "/ibui buffs test", "preview every buff reminder icon" },
     { "/ibui probe", "support: 40s of notes on heals and auras, saved on /reload" },
     { "/ibui debug", "save diagnostics (then /reload)" },
@@ -263,6 +264,8 @@ SlashCmdList.IRONBARKUI = function(msg)
         if ns.ToggleBuffTest then ns.ToggleBuffTest() end
     elseif cmd == "probe" then
         if ns.Probe then ns.Probe() end
+    elseif cmd == "mana" then
+        if ns.ManaCommand then ns.ManaCommand(arg) else ns.Print("Your class doesn't use mana.") end
     elseif cmd == "meters" then
         if ns.ToggleMeterTest then ns.ToggleMeterTest() else ns.Print("Meters aren't available on this client.") end
     elseif cmd == "arrange" then

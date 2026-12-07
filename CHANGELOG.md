@@ -2,11 +2,14 @@
 
 ## Unreleased
 
-- Mana bar: a thin strip under it shows how much mana is coming back. It
-  fills further the higher your regen and brightens each time mana comes
-  back. After a spell it shrinks to your while-casting regen, with a notch
-  left where your full regen is; gold means far above normal (drinking,
-  Innervate). Option under Frames.
+- Mana regen displays (being tried out): eight lettered ways of showing how
+  much mana is coming back: a strip under the mana bar, a bar under the cast
+  bar, a free bar, a gauge beside the player frame, pips, a dial on the
+  portrait, a line over Action Bar 1 and a tick meter. The solid part is the
+  regen you keep while casting; the paler part is the rest, dark for five
+  seconds after a spell; gold is far above normal. `/ibui mana` lists them,
+  `/ibui mana a c` keeps only those, `/ibui mana test` sweeps through every
+  state. Option under Frames.
 - Bank: Ironbark's own bank window, built like the bag window: search,
   Sections view, pins, drag to rearrange and the category sort. Its Bank bags
   button shows the game's own bank window for buying slots and swapping bank

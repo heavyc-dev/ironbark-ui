@@ -47,8 +47,8 @@ the addon.
 - **Frames:** class-colored health; `961 | 100%` text, always shown (or
   only on mouseover and in combat); cast bar colored by spell type (heals green, channels blue, damage
   orange, utility gold); a mana regen spark for the 5 second rule, and
-  a thin strip under the mana bar that shows how much mana is coming back
-  (fuller the higher your regen).
+  displays of how much mana is coming back (several to choose from while
+  they are being tried out: `/ibui mana`).
 - **Buff & dispel reminders:** glowing icons on you, party and raid members for
   your buffs they're missing and debuffs you can remove (in their curse /
   poison / magic / disease color). Click one to cast it. In combat too: each

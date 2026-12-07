@@ -1,31 +1,36 @@
 -------------------------------------------------------------------------------
---  Ironbark UI - mana regeneration on the player mana bar
+--  Ironbark UI - mana regeneration, shown several ways
+--  (headed for its own addon, "Better Mana Bars": this file only needs
+--  ns.db, ns.Print, ns.OnLogin, ns.RunOutOfCombat and ns.MOONLIGHT.)
 --
---  Two things, both drawn on the game's own mana bar:
+--  1. Five second rule spark on the player mana bar. Spirit regen stops when
+--     a spell that costs mana finishes casting and resumes 5 seconds later.
+--     Each such cast starts (or restarts) a spark that slides left to right
+--     across the bar over those 5 seconds.
 --
---  1. Five second rule spark. Spirit regen stops when a spell that costs mana
---     finishes casting and resumes 5 seconds later. Each such cast starts (or
---     restarts) a spark that slides left to right across the bar over those
---     5 seconds.
+--  2. Regen displays: how MUCH mana is coming back right now. While this is
+--     being tried out there are eight of them, lettered so they can be told
+--     apart (/ibui mana):
 --
---  2. Regen strip: how MUCH mana is coming back right now. A thin bar just
---     under the mana bar (nothing is drawn over the mana text):
---       * it fills further the higher your regen
---       * inside the five second rule it shrinks to the while-casting rate
---         (mana per 5 on gear, talents that keep regen going) and a small
---         notch stays where your full regen is; with none of those it empties
---       * each time mana comes back the strip brightens for a moment, and a
---         small spark blinks at the end of your mana
+--       A  strip under the mana bar          two-tone bar
+--       B  bar under the cast bar            two-tone bar + five second spark
+--       C  its own bar (drag it)             two-tone bar + five second spark
+--       D  gauge beside the player frame     two-tone bar, upright
+--       E  pips above the cast bar           five dots
+--       F  dial on the player portrait       round fill
+--       G  line over Action Bar 1            two-tone bar
+--       H  tick meter near your character    fills between regen ticks
+--
+--     Two-tone: the solid part is what you get even while casting (mana per
+--     5 on gear, talents that keep regen going); the paler part is the rest
+--     of your full regen, which goes dark for the five seconds after a spell.
 --     Gold instead of moonlight means regen far above normal (drinking,
---     Innervate).
---
---     "How much" is the share of your mana pool that comes back in 5 seconds,
---     so better gear visibly fills more of the strip.
+--     Innervate). "How much" is the share of your mana pool that comes back
+--     in 5 seconds, so better gear visibly fills more.
 --
 --  Mana is a SECRET value in combat on this client, so nothing here reads
---  mana. The fill's edge is found by anchoring to the bar's own fill texture;
---  the regen rates and maximum mana are remembered from the last time they
---  could be read (they can go secret in combat too).
+--  mana. The regen rates and maximum mana are remembered from the last time
+--  they could be read (they can go secret in combat too).
 -------------------------------------------------------------------------------
 local _, ns = ...
 
@@ -35,9 +40,11 @@ if CLASS == "WARRIOR" or CLASS == "ROGUE" then return end
 local MANA = Enum.PowerType.Mana
 local WINDOW = 5
 local SPARK = "Interface\\CastingBar\\UI-CastingBar-Spark"
+local STATUSBAR = "Interface\\TargetingFrame\\UI-StatusBar"
+local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local isSecret = issecretvalue or function() return false end
 
-local FULL_SHARE = 0.08   -- 8% of the pool per 5s: the strip is full
+local FULL_SHARE = 0.08   -- 8% of the pool per 5s: a display is full
 local BOOST_SHARE = 0.10  -- beyond this it turns gold
 local GOLD = { 1.00, 0.82, 0.30 }
 
@@ -106,7 +113,7 @@ driver:SetScript("OnUpdate", function()
 end)
 
 -------------------------------------------------------------------------------
---  Regen flow
+--  Rates
 -------------------------------------------------------------------------------
 -- Last readable values. hidden = the game withheld one of them at some point.
 local rate = { base = 0, casting = 0, max = 0, hidden = false }
@@ -136,121 +143,339 @@ local function Lively(perSecond)
     return math.min(1, math.sqrt(share / FULL_SHARE)), share >= BOOST_SHARE
 end
 
--- mana per second now, how full to draw it, and whether it is boosted
-local function Current()
-    local perSecond = startTime and rate.casting or rate.base
-    return perSecond, Lively(perSecond)
-end
+-------------------------------------------------------------------------------
+--  State shared by every display, refreshed each frame:
+--    cast    0..1  regen you keep while casting          (eased)
+--    base    0..1  your full regen                       (eased)
+--    now     0..1  what you are getting at this moment   (eased)
+--    inFive        inside the five second rule
+--    fiveP   0..1  how far through those five seconds
+--    flash   1..0  mana just came back (fades)
+--    tickP   0..1  how far to the next regen tick
+--    r, g, b       moonlight, or gold when boosted
+-------------------------------------------------------------------------------
+local S = { cast = 0, base = 0, now = 0, inFive = false, fiveP = 0, flash = 0, tickP = 0, r = 1, g = 1, b = 1 }
+local lastCast, lastGain, lastPulse, gainGap = 0, 0, 0, 2
+local testing, sinceRead = false, 1
 
-local fx                       -- the strip under the mana bar
-local fill, notch, tickSpark
-local level, flash, sinceRead = 0, 0, 1
-local tinted                   -- "moon" / "gold" / "white": what the textures are colored for
-local lastCast, lastGain, lastPulse, gainGap = 0, 0, 0, 0
-local STRIP_H = 3
-local STATUSBAR = "Interface\\TargetingFrame\\UI-StatusBar"
-
-local function Tint(boosted)
-    local name = boosted and "gold" or (ns.db.natureColors and ns.MOONLIGHT and "moon") or "white"
-    if name == tinted then return end
-    tinted = name
-    local c = boosted and GOLD or (name == "moon" and ns.MOONLIGHT) or { 1, 1, 1 }
-    fill:SetVertexColor(c[1], c[2], c[3])
-    notch:SetColorTexture(c[1], c[2], c[3], 1)
-    tickSpark:SetVertexColor(c[1], c[2], c[3])
-end
-
-local function FlowUpdate(self, elapsed)
-    local bar = ManaBar()
-    sinceRead = sinceRead + elapsed
-    if sinceRead >= 0.5 then
-        sinceRead = 0
-        ReadRates()
+local function UpdateState(elapsed)
+    local t = GetTime()
+    local cast, base, boosted, inFive, fiveP
+    if testing then -- a slow sweep through every state, to compare displays
+        base = 0.55 + 0.45 * math.sin(t * 0.35)
+        cast = base * 0.35
+        boosted = base > 0.97
+        inFive = (t % 9) < 5
+        fiveP = (t % 9) / 5
+        if t - lastGain >= 2 then lastGain, S.flash = t, 1 end
+    else
+        sinceRead = sinceRead + elapsed
+        if sinceRead >= 0.5 then
+            sinceRead = 0
+            ReadRates()
+        end
+        cast = Lively(rate.casting)
+        base, boosted = Lively(rate.base)
+        inFive = startTime ~= nil
+        fiveP = inFive and (t - startTime) / WINDOW or 0
     end
-    if not ShowingMana() then
-        self:SetAlpha(0)
-        return
+    local ease = math.min(1, elapsed * 4) -- never jump
+    S.cast = S.cast + (cast - S.cast) * ease
+    S.base = S.base + (math.max(base, cast) - S.base) * ease
+    S.now = S.now + ((inFive and cast or base) - S.now) * ease
+    S.inFive, S.fiveP = inFive, math.min(1, fiveP)
+    if S.flash > 0 then S.flash = math.max(0, S.flash - elapsed * 2) end
+    local gap = math.max(1, math.min(3, gainGap))
+    S.tickP = math.min(1, (t - lastGain) / gap)
+    local c = boosted and GOLD or (ns.db.natureColors and ns.MOONLIGHT) or { 1, 1, 1 }
+    S.r, S.g, S.b = c[1], c[2], c[3]
+end
+
+-------------------------------------------------------------------------------
+--  Two-tone gauge: the building block of A, B, C, D and G
+-------------------------------------------------------------------------------
+local function NewGauge(parent, vertical, withSweep)
+    local g = CreateFrame("Frame", nil, parent)
+    g.vertical = vertical
+    local bg = g:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(g)
+    bg:SetColorTexture(0, 0, 0, 0.5)
+    local function Bar(sub)
+        local tex = g:CreateTexture(nil, "ARTWORK", nil, sub)
+        if vertical then tex:SetColorTexture(1, 1, 1, 1) else tex:SetTexture(STATUSBAR) end
+        return tex
     end
-    self:SetAlpha(1)
-
-    local _, want, boosted = Current()
-    level = level + (want - level) * math.min(1, elapsed * 4) -- ease, never jump
-    Tint(boosted)
-
-    local w = self:GetWidth()
-    fill:SetWidth(math.max(0.01, w * level))
-    fill:SetShown(level > 0.01)
-    -- inside the five second rule: a notch where your full regen would reach
-    local rest = Lively(rate.base)
-    notch:SetShown(startTime ~= nil and rest > level + 0.03)
-    notch:ClearAllPoints()
-    notch:SetPoint("LEFT", self, "LEFT", math.min(w - 1, w * rest), 0)
-
-    -- mana just came back: the strip brightens, a spark blinks at the end of the mana
-    if flash > 0 then flash = math.max(0, flash - elapsed * 2) end
-    fill:SetAlpha(0.7 + 0.3 * flash)
-    tickSpark:SetSize(8, bar:GetHeight() * 1.6)
-    tickSpark:SetAlpha(flash * 0.8)
-    tickSpark:SetShown(flash > 0)
+    g.pale, g.solid = Bar(1), Bar(2)
+    if withSweep then
+        g.sweep = g:CreateTexture(nil, "OVERLAY", nil, 6)
+        g.sweep:SetTexture(SPARK)
+        g.sweep:SetBlendMode("ADD")
+        g.sweep:Hide()
+    end
+    return g
 end
 
-local function Pulse()
-    local perSecond = Current()
-    if fx and perSecond > 0 then flash = 1 end
+-- a texture covering the gauge from one fraction to another
+local function Span(g, tex, from, to)
+    if to - from < 0.004 then tex:Hide() return end
+    local w, h = g:GetWidth(), g:GetHeight()
+    tex:ClearAllPoints()
+    if g.vertical then
+        tex:SetPoint("BOTTOMLEFT", g, "BOTTOMLEFT", 0, h * from)
+        tex:SetPoint("TOPRIGHT", g, "BOTTOMRIGHT", 0, h * to)
+    else
+        tex:SetPoint("TOPLEFT", g, "TOPLEFT", w * from, 0)
+        tex:SetPoint("BOTTOMRIGHT", g, "BOTTOMLEFT", w * to, 0)
+    end
+    tex:Show()
 end
 
-local function BuildFlow()
-    local bar = ManaBar()
-    if fx or not bar then return fx ~= nil end
-    fx = CreateFrame("Frame", nil, bar)
-    fx:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -1)
-    fx:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT", 0, -1)
-    fx:SetHeight(STRIP_H)
-    fx:SetFrameLevel(bar:GetFrameLevel() + 3)
-
-    local bg = fx:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints(fx)
-    bg:SetColorTexture(0, 0, 0, 0.45)
-
-    fill = fx:CreateTexture(nil, "ARTWORK")
-    fill:SetTexture(STATUSBAR)
-    fill:SetPoint("TOPLEFT", fx, "TOPLEFT")
-    fill:SetPoint("BOTTOMLEFT", fx, "BOTTOMLEFT")
-    fill:SetWidth(0.01)
-    fill:Hide()
-
-    notch = fx:CreateTexture(nil, "OVERLAY")
-    notch:SetSize(1, STRIP_H)
-    notch:SetAlpha(0.6)
-    notch:Hide()
-
-    -- The end of your mana is the right edge of the bar's own fill texture:
-    -- anchoring to it needs no knowledge of how much mana that is.
-    tickSpark = fx:CreateTexture(nil, "OVERLAY", nil, 6)
-    tickSpark:SetTexture(SPARK)
-    tickSpark:SetBlendMode("ADD")
-    local barFill = bar.GetStatusBarTexture and bar:GetStatusBarTexture()
-    tickSpark:SetPoint("CENTER", barFill or bar, "RIGHT")
-    tickSpark:Hide()
-
-    Tint(false)
-    fx:SetScript("OnUpdate", FlowUpdate)
-    return true
+local function GaugeUpdate(g)
+    Span(g, g.solid, 0, S.cast)
+    Span(g, g.pale, S.cast, S.base)
+    g.solid:SetVertexColor(S.r, S.g, S.b, 0.8 + 0.2 * S.flash)
+    -- the part you lose by casting: lit while you have it, dark while you don't
+    g.pale:SetVertexColor(S.r, S.g, S.b, S.inFive and 0.14 or (0.42 + 0.25 * S.flash))
+    if g.sweep then
+        local show = S.inFive and S.fiveP < 1
+        g.sweep:SetShown(show)
+        if show then
+            g.sweep:SetSize(10, g:GetHeight() * 2.6)
+            g.sweep:ClearAllPoints()
+            g.sweep:SetPoint("CENTER", g, "LEFT", g:GetWidth() * S.fiveP, 0)
+            g.sweep:SetVertexColor(S.r, S.g, S.b)
+        end
+    end
 end
 
-local function ShowFlow(on)
-    if on then
-        -- built out of combat (the player frame is protected); kept after that
-        ns.RunOutOfCombat("manaFlow", function()
-            if ns.db.manaRegenFlow and BuildFlow() then
-                ReadRates()
-                fx:Show()
+-- C and H float free: drag to move while the letters are showing
+local function MakeMovable(f, key, x, y)
+    f:SetMovable(true)
+    f:SetClampedToScreen(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self)
+        if ns.db.manaLabels then self:StartMoving() end
+    end)
+    f:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local cx, cy = self:GetCenter()
+        local ux, uy = UIParent:GetCenter()
+        if cx and ux then ns.db.manaPos[key] = { x = cx - ux, y = cy - uy } end
+    end)
+    local p = ns.db.manaPos[key]
+    f:SetPoint("CENTER", UIParent, "CENTER", p and p.x or x, p and p.y or y)
+end
+
+local function CastBar()
+    return PlayerCastingBarFrame or CastingBarFrame
+end
+
+-------------------------------------------------------------------------------
+--  The displays. build() returns the display's frame (or nil if what it sits
+--  on doesn't exist); update(frame) redraws it from S.
+-------------------------------------------------------------------------------
+local DISPLAYS = {
+    { key = "a", name = "strip under the mana bar", update = GaugeUpdate, build = function()
+        local bar = ManaBar()
+        if not bar then return end
+        local g = NewGauge(bar)
+        g:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -1)
+        g:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT", 0, -1)
+        g:SetHeight(3)
+        g:SetFrameLevel(bar:GetFrameLevel() + 3)
+        return g
+    end },
+
+    { key = "b", name = "bar under the cast bar", update = GaugeUpdate, build = function()
+        local bar = CastBar()
+        if not bar then return end
+        local g = NewGauge(UIParent, false, true)
+        g:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -16) -- clear of the spell name under the bar
+        g:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT", 0, -16)
+        g:SetHeight(5)
+        return g
+    end },
+
+    { key = "c", name = "its own bar (drag it)", update = GaugeUpdate, build = function()
+        local g = NewGauge(UIParent, false, true)
+        g:SetSize(180, 8)
+        MakeMovable(g, "c", 0, -150)
+        return g
+    end },
+
+    { key = "d", name = "gauge beside the player frame", update = GaugeUpdate, build = function()
+        local mana, health = ManaBar(), PlayerFrame and PlayerFrame.healthbar
+        if not (mana and health) then return end
+        local g = NewGauge(mana, true)
+        g:SetPoint("TOPLEFT", health, "TOPRIGHT", 3, 0)
+        g:SetPoint("BOTTOMLEFT", mana, "BOTTOMRIGHT", 3, 0)
+        g:SetWidth(5)
+        g:SetFrameLevel(mana:GetFrameLevel() + 3)
+        return g
+    end },
+
+    { key = "e", name = "pips above the cast bar", build = function()
+        local bar = CastBar()
+        if not bar then return end
+        local f = CreateFrame("Frame", nil, UIParent)
+        f:SetSize(5 * 9 + 4 * 4, 9)
+        f:SetPoint("BOTTOM", bar, "TOP", 0, 8)
+        f.pips = {}
+        for i = 1, 5 do
+            local back = f:CreateTexture(nil, "BACKGROUND")
+            back:SetTexture(CIRCLE)
+            back:SetVertexColor(0, 0, 0, 0.55)
+            back:SetSize(9, 9)
+            back:SetPoint("LEFT", f, "LEFT", (i - 1) * 13, 0)
+            local pip = f:CreateTexture(nil, "ARTWORK")
+            pip:SetTexture(CIRCLE)
+            pip:SetSize(7, 7)
+            pip:SetPoint("CENTER", back, "CENTER")
+            f.pips[i] = pip
+        end
+        return f
+    end, update = function(f)
+        for i, pip in ipairs(f.pips) do
+            local at = (i - 0.5) / 5
+            if S.cast >= at then
+                pip:SetVertexColor(S.r, S.g, S.b, 0.85 + 0.15 * S.flash)
+            elseif S.base >= at then -- yours when you aren't casting
+                pip:SetVertexColor(S.r, S.g, S.b, S.inFive and 0.16 or (0.5 + 0.25 * S.flash))
+            else
+                pip:SetVertexColor(S.r, S.g, S.b, 0)
             end
-        end)
-    elseif fx then
-        fx:Hide()
+        end
+    end },
+
+    { key = "f", name = "dial on the player portrait", build = function()
+        local pf = PlayerFrame
+        if not pf then return end
+        local portrait = pf.portrait or (pf.PlayerFrameContainer and pf.PlayerFrameContainer.PlayerPortrait) or pf
+        local f = CreateFrame("Frame", nil, pf)
+        f:SetSize(22, 22)
+        f:SetPoint("CENTER", portrait, "BOTTOMRIGHT", -4, 4)
+        f:SetFrameLevel(pf:GetFrameLevel() + 20)
+        local back = f:CreateTexture(nil, "BACKGROUND")
+        back:SetTexture(CIRCLE)
+        back:SetVertexColor(0, 0, 0, 0.75)
+        back:SetAllPoints(f)
+        -- a paused cooldown swipe is the game's own round fill
+        local cd = CreateFrame("Cooldown", nil, f, "CooldownFrameTemplate")
+        cd:SetPoint("TOPLEFT", f, "TOPLEFT", 2, -2)
+        cd:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -2, 2)
+        cd:SetDrawEdge(false)
+        if cd.SetDrawBling then cd:SetDrawBling(false) end
+        if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(true) end
+        if cd.SetSwipeTexture then cd:SetSwipeTexture(CIRCLE) end
+        cd:SetReverse(true) -- the swipe covers the part that has "elapsed": our fill
+        f.cd = cd
+        return f
+    end, update = function(f)
+        local cd = f.cd
+        local frac = math.floor(S.now * 50 + 0.5) / 50 -- redraw only on a visible change
+        local key = frac .. (S.r == GOLD[1] and S.g == GOLD[2] and "g" or "m")
+        if key == f.drawn then return end
+        f.drawn = key
+        cd:SetSwipeColor(S.r, S.g, S.b, 0.9)
+        if frac <= 0 then
+            cd:Clear()
+        else
+            cd:SetCooldown(GetTime() - frac * 100, 100)
+            if cd.Pause then cd:Pause() end
+        end
+    end },
+
+    { key = "g", name = "line over Action Bar 1", update = GaugeUpdate, build = function()
+        local first, last = ActionButton1, ActionButton12
+        if not (first and last) then return end
+        local g = NewGauge(UIParent)
+        g:SetPoint("BOTTOMLEFT", first, "TOPLEFT", 0, 3)
+        g:SetPoint("BOTTOMRIGHT", last, "TOPRIGHT", 0, 3)
+        g:SetHeight(3)
+        return g
+    end },
+
+    { key = "h", name = "tick meter near your character", build = function()
+        local f = CreateFrame("Frame", nil, UIParent)
+        f:SetSize(110, 6)
+        local bg = f:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints(f)
+        bg:SetColorTexture(0, 0, 0, 0.5)
+        f.fill = f:CreateTexture(nil, "ARTWORK")
+        f.fill:SetTexture(STATUSBAR)
+        f.fill:SetPoint("TOPLEFT", f, "TOPLEFT")
+        f.fill:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT")
+        MakeMovable(f, "h", 0, -70)
+        return f
+    end, update = function(f)
+        -- fills toward the next tick; brighter the bigger the tick will be
+        local on = S.now > 0.01
+        f.fill:SetShown(on)
+        if not on then return end
+        f.fill:SetWidth(math.max(0.01, f:GetWidth() * S.tickP))
+        local white = S.flash * 0.6
+        f.fill:SetVertexColor(S.r + (1 - S.r) * white, S.g + (1 - S.g) * white, S.b + (1 - S.b) * white,
+            0.25 + 0.75 * S.now)
+    end },
+}
+
+local BY_KEY = {}
+for _, d in ipairs(DISPLAYS) do BY_KEY[d.key] = d end
+
+local engine = CreateFrame("Frame")
+engine:Hide()
+
+local function Label(d)
+    local f = d.frame
+    if not f.label then
+        f.label = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        f.label:SetPoint("LEFT", f, "RIGHT", 4, 0)
+        f.label:SetText(d.key:upper())
     end
+    f.label:SetShown(ns.db.manaLabels)
 end
+
+-- Build (once, out of combat) and show / hide each display to match the settings.
+local function ApplyDisplays()
+    local any = false
+    for _, d in ipairs(DISPLAYS) do
+        local want = ns.db.manaRegenFlow and ns.db.manaShow[d.key]
+        if want and not d.frame and not d.failed then
+            local ok, frame = pcall(d.build)
+            if ok and frame then
+                d.frame = frame
+            else
+                d.failed = ok and "nothing to attach to" or tostring(frame)
+            end
+        end
+        if d.frame then
+            d.frame:SetShown(want and true or false)
+            Label(d)
+            any = any or want
+        end
+    end
+    engine:SetShown(any and true or false)
+end
+
+engine:SetScript("OnUpdate", function(_, elapsed)
+    UpdateState(elapsed)
+    local visible = testing or ShowingMana()
+    for _, d in ipairs(DISPLAYS) do
+        local f = d.frame
+        if f and f:IsShown() then
+            f:SetAlpha(visible and 1 or 0)
+            if visible then
+                local ok, err = pcall(d.update, f)
+                if not ok and not d.failed then
+                    d.failed = tostring(err)
+                    ns.Print("Mana display %s stopped: %s", d.key:upper(), d.failed)
+                    f:Hide()
+                end
+            end
+        end
+    end
+end)
 
 -------------------------------------------------------------------------------
 --  Wiring
@@ -263,19 +488,24 @@ ev:SetScript("OnEvent", function(_, event, _, arg2, arg3)
         startTime = lastCast
         driver:Show()
     elseif event == "UNIT_POWER_UPDATE" then -- unit, power type name
-        if arg2 ~= "MANA" or not ns.db.manaRegenFlow then return end
+        if arg2 ~= "MANA" or testing then return end
         local now = GetTime()
         if now - lastCast < 0.4 then return end -- that was the cast spending mana
-        gainGap, lastGain = now - lastGain, now
         if now - lastPulse < 1.5 then return end -- regen that trickles in: one flash per tick's worth
-        lastPulse = now
-        Pulse()
-    else -- gear, level, auras, leaving combat: the rates may have changed
+        gainGap, lastGain, lastPulse = now - lastGain, now, now
+        if (startTime and rate.casting or rate.base) > 0 then S.flash = 1 end
+    else -- gear, level, leaving combat: the rates may have changed
         ReadRates()
     end
 end)
 
 function ns.RefreshManaRegen()
+    if type(ns.db.manaShow) ~= "table" then -- trying them out: all on, lettered
+        ns.db.manaShow, ns.db.manaLabels = {}, true
+        for _, d in ipairs(DISPLAYS) do ns.db.manaShow[d.key] = true end
+    end
+    if type(ns.db.manaPos) ~= "table" then ns.db.manaPos = {} end
+
     ev:UnregisterAllEvents()
     local sweep, flow = ns.db.manaRegenSweep, ns.db.manaRegenFlow
     if sweep or flow then
@@ -288,17 +518,58 @@ function ns.RefreshManaRegen()
         ev:RegisterUnitEvent("UNIT_MAXPOWER", "player")
         ev:RegisterEvent("PLAYER_REGEN_ENABLED")
         ev:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+        ReadRates()
     end
-    ShowFlow(flow)
+    -- some displays sit on protected frames: build them out of combat
+    ns.RunOutOfCombat("manaDisplays", ApplyDisplays)
+end
+
+-- /ibui mana            list the displays
+-- /ibui mana all|none   every display on / off
+-- /ibui mana a c f      exactly these on
+-- /ibui mana labels     letters beside the displays on / off
+-- /ibui mana test       sweep through every state, to compare them
+function ns.ManaCommand(arg)
+    arg = (arg or ""):lower()
+    if arg == "labels" then
+        ns.db.manaLabels = not ns.db.manaLabels
+    elseif arg == "test" then
+        testing = not testing
+        ns.Print(testing and "Mana displays: test sweep on (regen rises and falls; a spell every 9 seconds). /ibui mana test stops it."
+            or "Mana displays: test sweep off.")
+    elseif arg == "all" or arg == "none" then
+        for _, d in ipairs(DISPLAYS) do ns.db.manaShow[d.key] = (arg == "all") end
+    elseif arg ~= "" then
+        local picked = {}
+        for letter in arg:gmatch("%a") do
+            if BY_KEY[letter] then picked[letter] = true end
+        end
+        if not next(picked) then
+            return ns.Print("Mana displays: use letters a to h, or all / none / labels / test.")
+        end
+        for _, d in ipairs(DISPLAYS) do ns.db.manaShow[d.key] = picked[d.key] or false end
+    end
+    ns.RefreshManaRegen()
+    if arg ~= "labels" and arg ~= "test" then
+        ns.Print("Mana displays (/ibui mana a c = only those, all, none, labels, test):")
+        for _, d in ipairs(DISPLAYS) do
+            local state = ns.db.manaShow[d.key] and "|cff8fbc5aon|r" or "|cff888888off|r"
+            print(("  |cffffd200%s|r  %s  %s%s"):format(d.key:upper(), state, d.name,
+                d.failed and ("  |cffff5555(" .. d.failed .. ")|r") or ""))
+        end
+    end
 end
 
 -- for /ibui debug
 function ns.ManaRegenStats()
     ReadRates()
-    local perSecond, lively, boosted = Current()
-    return ("mana regen: base=%.2f/s casting=%.2f/s max=%d now=%.2f/s level=%.2f boosted=%s hiddenSeen=%s gainGap=%.2fs built=%s inFiveSec=%s"):format(
-        rate.base, rate.casting, rate.max, perSecond, lively, tostring(boosted), tostring(rate.hidden),
-        gainGap, tostring(fx ~= nil), tostring(startTime ~= nil))
+    local failed = {}
+    for _, d in ipairs(DISPLAYS) do
+        if d.failed then failed[#failed + 1] = d.key .. ":" .. d.failed end
+    end
+    return ("mana regen: base=%.2f/s casting=%.2f/s max=%d cast=%.2f full=%.2f now=%.2f hiddenSeen=%s gainGap=%.2fs inFiveSec=%s failed=[%s]"):format(
+        rate.base, rate.casting, rate.max, S.cast, S.base, S.now, tostring(rate.hidden),
+        gainGap, tostring(startTime ~= nil), table.concat(failed, "; "))
 end
 
 ns.OnLogin(ns.RefreshManaRegen)
