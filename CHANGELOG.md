@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Bank: Ironbark's own bank window, built like the bag window: search,
+  Sections view, pins, drag to rearrange and the category sort. Its Bank bags
+  button shows the game's own bank window for buying slots and swapping bank
+  bags. Option under Bags; on by default.
+- Bags and bank: a cog in each window for its settings: view, columns (8 to
+  14), slot size, stacking, item levels, keyring, expand every section, reset
+  the window position, and reset pins / junk marks / sections (asks first,
+  can be undone from the same menu).
+- Options: Frames, Bags, Chat & quests and Minimap & meters are now sub-pages
+  under Ironbark UI; the main page is setup only.
+
 - Bags: search box; items that don't match fade (a section name matches its
   items).
 - Bags: pin items to a Pinned section at the top (the Hearthstone starts

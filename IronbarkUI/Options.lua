@@ -1,7 +1,8 @@
 -------------------------------------------------------------------------------
 --  Ironbark UI - Options (Esc > Options > AddOns > Ironbark UI, or /ibui)
 --  Built on Blizzard's own Settings panel so it looks native. Kept short on
---  purpose: everything else is simply how Ironbark works.
+--  purpose: everything else is simply how Ironbark works. The main page is
+--  setup; Frames, Bags, Chat & quests and Minimap & meters are sub-pages.
 -------------------------------------------------------------------------------
 local _, ns = ...
 
@@ -15,8 +16,12 @@ local CHAT_FLAGS = {
 
 local function Build()
     if not (Settings and Settings.RegisterVerticalLayoutCategory) then return end
-    local cat, layout = Settings.RegisterVerticalLayoutCategory("Ironbark UI")
-    category = cat
+    local root, rootLayout = Settings.RegisterVerticalLayoutCategory("Ironbark UI")
+    category = root
+    -- the page the helpers below add to: the main page, then one sub-page
+    -- per area (Page). Without sub-page support it all stays on one page.
+    local cat, layout = root, rootLayout
+    local canSplit = Settings.RegisterVerticalLayoutSubcategory ~= nil
 
     local function Checkbox(key, label, tooltip, onChange)
         local setting = Settings.RegisterAddOnSetting(cat, "IRONBARKUI_" .. key, key,
@@ -29,6 +34,18 @@ local function Build()
     end
     local function Header(text)
         layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(text))
+    end
+    local function Page(name)
+        if canSplit then
+            local ok, sub, subLayout = pcall(Settings.RegisterVerticalLayoutSubcategory, root, name)
+            if ok and sub and subLayout then
+                cat, layout = sub, subLayout
+                return
+            end
+            canSplit = false
+        end
+        cat, layout = root, rootLayout
+        Header(name)
     end
 
     Header("Setup")
@@ -94,7 +111,7 @@ local function Build()
     Button("Chat tabs", function() StaticPopup_Show("IRONBARKUI_CHATSETUP") end,
         "Just the chat tabs: General, Combat Log, Social, World, Loot. Undo: /ibui chatsetup undo")
 
-    Header("Frames")
+    Page("Frames")
     Checkbox("classColors", "Class-colored health",
         "Player, target, focus and party health in class colors. Turning off needs /reload.", ns.RefreshFrames)
     Checkbox("compactText", "Compact health text (961 | 100%)",
@@ -119,15 +136,20 @@ local function Build()
     Checkbox("hotIcons", "Your HoTs on your and party frames",
         "Your heal-over-time spells and shields (Rejuvenation, Regrowth, Renew, Power Word: Shield) under the left side of your own and each teammate's frame, with a timer. Updates in combat.",
         function() if ns.RefreshHots then ns.RefreshHots() end end)
+    Button("Preview buff icons", function() if ns.ToggleBuffTest then ns.ToggleBuffTest() end end,
+        "Shows every buff reminder icon on your frames so you can see where they sit. Click again to stop. Same as /ibui buffs test.")
 
-    Header("Bags")
+    Page("Bags")
     Checkbox("combinedBags", "One bag window",
         "All bags in one window: search, a category sort, a Sections view with pinned items and stacks shown as one, the keyring, and Sell junk at merchants. Hold Alt and click an item to pin it; Alt-right-click to mark it as junk or move it to a section. Stands down while EllesmereUI's bags are enabled. Turning off needs /reload.",
         function() if ns.RefreshBags then ns.RefreshBags() end end)
     Checkbox("bagItemLevels", "Item levels on gear",
         "The item level of weapons and armor in the corner of their bag slot, in the item's quality color.",
         function() if ns.RefreshBags then ns.RefreshBags() end end)
+    Checkbox("bankWindow", "Ironbark bank window",
+        "The bank as one window like the bags: search, Sections view, pins and the category sort. Its Bank bags button shows the game's own bank window for buying slots and swapping bank bags. Needs \"One bag window\". Takes effect the next time you open the bank.")
 
+    Page("Chat & quests")
     Header("Chat")
     local chat = Settings.RegisterAddOnSetting(cat, "IRONBARKUI_chatPolish", "chatPolish",
         ns.db, Settings.VarType.Boolean, "Chat polish", ns.defaults.chatPolish)
@@ -152,6 +174,7 @@ local function Build()
     Checkbox("lootPopups", "Loot pop-ups",
         "Everything else you pick up flashes the same way, the name in the item's quality color: drops, quest rewards, things you buy or craft.")
 
+    Page("Minimap & meters")
     Header("Minimap")
     Checkbox("minimapCollect", "Tuck addon buttons into one button",
         "Addon minimap buttons slide out from one button on the minimap's edge. Turning off needs /reload.",
@@ -163,10 +186,8 @@ local function Build()
         function() if ns.RefreshMeters then ns.RefreshMeters() end end)
     Button("Show / hide meters now", function() if ns.ToggleMeterTest then ns.ToggleMeterTest() end end,
         "Shows the meters right away (sample numbers until a real fight) so you can see them. Click again to hide. Same as /ibui meters.")
-    Button("Preview buff icons", function() if ns.ToggleBuffTest then ns.ToggleBuffTest() end end,
-        "Shows every buff reminder icon on your frames so you can see where they sit. Click again to stop. Same as /ibui buffs test.")
 
-    Settings.RegisterAddOnCategory(cat)
+    Settings.RegisterAddOnCategory(root)
 end
 
 function ns.OpenOptions()
