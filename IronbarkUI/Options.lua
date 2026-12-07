@@ -122,7 +122,7 @@ local function Build()
         "Keep an empty cast bar frame on screen between casts.",
         function() if ns.UpdateCastGhost then ns.UpdateCastGhost() end end)
     Checkbox("manaRegenFlow", "Mana regen on the mana bar",
-        "Water in a shallow channel under your mana bar shows how much mana is coming back: the higher the water, the more regen. Each regen tick ripples along it. After a spell it drops to what you still get while casting (mana per 5, talents), with a faint tide mark left at your full regen. Other displays to try: /ibui mana.",
+        "Water in a shallow channel under your mana bar shows how much mana is coming back, against your own range: full at the highest regen this character has had out of combat, a shallow at what you still get while casting (mana per 5, talents), empty with none. After a spell it sinks, with a faint tide mark left at your full regen, then rises again. /ibui mana rescale forgets the remembered highest; /ibui mana lists other displays.",
         function() if ns.RefreshManaRegen then ns.RefreshManaRegen() end end)
     Checkbox("tooltipCursor", "Tooltips follow mouse",
         "Tooltips that normally sit in the bottom-right corner appear beside your cursor instead. Off: they stay in the corner, above the meters.")

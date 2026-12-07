@@ -2,10 +2,13 @@
 
 ## Unreleased
 
-- Mana regen tide: water in a shallow channel under your mana bar. Its level
-  is how much mana is coming back; each regen tick pours in at the left and
-  ripples along it; casting drops it to what you keep while casting, with a
-  tide mark left at your full regen for the five seconds. Option under Frames.
+- Mana regen tide: water in a shallow channel under your mana bar, drawn
+  with the mana bar's own texture and color. Its level is your regen right
+  now against your own range: full at the highest regen this character has
+  had out of combat, a shallow at what you keep while casting, empty with
+  none. Casting lets it sink, with a tide mark left at your full regen for
+  the five seconds; then it rises again. `/ibui mana rescale` forgets the
+  remembered highest. Option under Frames.
 - Mana regen, other displays (still available through `/ibui mana`): twelve
   more lettered ways of showing the same thing. Bars: a strip under the mana bar, under the cast
   bar, a free bar, a gauge beside the player frame, pips, a dial on the

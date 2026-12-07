@@ -147,6 +147,34 @@ local function ReadRates()
     end
 end
 
+-- The highest full regen this character has had out of combat, kept between
+-- sessions: the top of the tide. (In combat it only goes by what was seen.)
+local function PeakKey()
+    return (UnitName("player") or "?") .. "-" .. (GetRealmName and GetRealmName() or "")
+end
+
+local function Peak()
+    local saved = ns.db.manaPeak and ns.db.manaPeak[PeakKey()]
+    return math.max(saved or 0, rate.base)
+end
+
+local function NotePeak()
+    if InCombatLockdown() or type(ns.db.manaPeak) ~= "table" then return end
+    local key = PeakKey()
+    if rate.base > (ns.db.manaPeak[key] or 0) then ns.db.manaPeak[key] = rate.base end
+end
+
+-- A rate against your own range (0..1): nothing at no regen, a shallow at
+-- your lowest (what you keep while casting), full at your highest.
+local SHALLOW = 0.15
+local function Own(perSecond)
+    local hi = Peak()
+    if perSecond <= 0 or hi <= 0 then return 0 end
+    local lo = math.min(rate.casting, hi)
+    if hi - lo < 0.01 then return 1 end
+    return SHALLOW + (1 - SHALLOW) * math.max(0, math.min(1, (perSecond - lo) / (hi - lo)))
+end
+
 -- how full to draw a rate (0..1), and whether it counts as boosted
 local function Lively(perSecond)
     if rate.max <= 0 or perSecond <= 0 then return 0, false end
@@ -160,19 +188,21 @@ end
 --    base    0..1  your full regen                       (eased)
 --    now     0..1  what you are getting at this moment   (eased)
 --    share   0..1  the same, as the true share of your pool per 5s (eased)
+--    own     0..1  the same, against your own lowest and highest regen (eased)
+--    ownFull 0..1  your full regen on that scale
 --    inFive        inside the five second rule
 --    fiveP   0..1  how far through those five seconds
 --    flash   1..0  mana just came back (fades)
 --    tickP   0..1  how far to the next regen tick
 --    r, g, b       moonlight, or gold when boosted
 -------------------------------------------------------------------------------
-local S = { cast = 0, base = 0, now = 0, share = 0, inFive = false, fiveP = 0, flash = 0, tickP = 0, r = 1, g = 1, b = 1 }
+local S = { cast = 0, base = 0, now = 0, share = 0, own = 0, ownFull = 0, inFive = false, fiveP = 0, flash = 0, tickP = 0, r = 1, g = 1, b = 1 }
 local lastCast, lastGain, lastPulse, gainGap = 0, 0, 0, 2
 local testing, sinceRead = false, 1
 
 local function UpdateState(elapsed)
     local t = GetTime()
-    local cast, base, boosted, inFive, fiveP, share
+    local cast, base, boosted, inFive, fiveP, share, own, ownFull
     if testing then -- a slow sweep through every state, to compare displays
         base = 0.55 + 0.45 * math.sin(t * 0.35)
         cast = base * 0.35
@@ -180,12 +210,14 @@ local function UpdateState(elapsed)
         inFive = (t % 9) < 5
         fiveP = (t % 9) / 5
         share = ((inFive and cast or base) ^ 2) * FULL_SHARE
+        own, ownFull = inFive and cast or base, base
         if t - lastGain >= 2 then lastGain, S.flash = t, 1 end
     else
         sinceRead = sinceRead + elapsed
         if sinceRead >= 0.5 then
             sinceRead = 0
             ReadRates()
+            NotePeak()
         end
         cast = Lively(rate.casting)
         base, boosted = Lively(rate.base)
@@ -193,12 +225,15 @@ local function UpdateState(elapsed)
         fiveP = inFive and (t - startTime) / WINDOW or 0
         local perSecond = inFive and rate.casting or rate.base
         share = rate.max > 0 and math.min(1, math.max(0, perSecond) * 5 / rate.max) or 0
+        own, ownFull = Own(perSecond), Own(rate.base)
+        if perSecond > Peak() * 1.3 then boosted = true end -- well above anything you normally have
     end
     local ease = math.min(1, elapsed * 4) -- never jump
     S.cast = S.cast + (cast - S.cast) * ease
     S.base = S.base + (math.max(base, cast) - S.base) * ease
     S.now = S.now + ((inFive and cast or base) - S.now) * ease
     S.share = S.share + (share - S.share) * ease
+    S.own, S.ownFull = own, ownFull -- not eased: the tide's own springs do that
     S.inFive, S.fiveP = inFive, math.min(1, fiveP)
     if S.flash > 0 then S.flash = math.max(0, S.flash - elapsed * 2) end
     local gap = math.max(1, math.min(3, gainGap))
@@ -288,76 +323,103 @@ local function CastBar()
 end
 
 -------------------------------------------------------------------------------
---  Tide (display T): water in a shallow channel under the mana bar.
+--  Tide (display T): water in a shallow channel under the mana bar, drawn
+--  with the mana bar's own texture and color.
 --
---    * the water LEVEL is how much mana is coming back right now
---    * each regen tick pours in at the left and sends a ripple along it,
---      bigger for a bigger tick
---    * casting drops the level to what you keep while casting; the water
---      sloshes down to it, and a faint tide mark stays at your full regen
---      until the five seconds are over
---    * the swell rolls faster the more regen there is; no regen, no water
+--    * the water LEVEL is your regen right now, measured against YOUR OWN
+--      range: the channel is full at the highest regen this character has
+--      had out of combat, and at its lowest (a shallow) at what you keep
+--      while casting. No regen at all: no water.
+--    * casting drops the level; the water sinks to it over a second or two,
+--      and a faint tide mark stays at your full regen until the five seconds
+--      are over. Then it rises again.
+--    * each regen tick is a gentle roll in from the left, and one long slow
+--      swell keeps the surface alive.
 --
---  The surface is a row of springs (each column is pulled toward the level
---  and tugs its neighbours), which is what makes it move like water rather
---  than like a graph. It is drawn as thin columns in the mana bar's own blue,
---  lighter at the surface, with the surface itself traced by a line.
+--  The surface is a row of soft, well damped springs (each column is pulled
+--  toward the level and tugs its neighbours), so it rises, falls and settles
+--  like water instead of jumping like a graph.
 -------------------------------------------------------------------------------
 local TIDE_H = 12
 local TIDE_STEP = 1 / 60                -- the springs run at a fixed rate
-local TENSION, DAMPING, SPREAD = 0.022, 0.035, 0.22
+-- soft springs, well damped: the water rises and falls over a second or two
+-- and a ripple is a gentle roll, not a splash
+local TENSION, DAMPING, SPREAD = 0.0015, 0.075, 0.25
+local TIDE_FILL = 0.94                  -- the water never quite touches the top
+
+-- What the mana bar itself is drawn with, so the water is the same stuff:
+-- file (or file id), its texture coordinates, and its color.
+local function ManaBarLook()
+    local bar = ManaBar()
+    local fill = bar and bar.GetStatusBarTexture and bar:GetStatusBarTexture()
+    local look = { file = STATUSBAR, l = 0, r = 1, t = 0, b = 1 }
+    local mana = PowerBarColor and PowerBarColor.MANA
+    look.cr, look.cg, look.cb = mana and mana.r or 0.12, mana and mana.g or 0.38, mana and mana.b or 0.95
+    if not fill then return look end
+    local atlas = fill.GetAtlas and fill:GetAtlas()
+    local info = atlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas)
+    if info and (info.file or info.filename) then
+        look.file = info.file or info.filename
+        look.l, look.r, look.t, look.b = info.leftTexCoord, info.rightTexCoord, info.topTexCoord, info.bottomTexCoord
+    else
+        local file = fill.GetTexture and fill:GetTexture()
+        if file then look.file = file end
+    end
+    local r, g, b = fill:GetVertexColor() -- alpha left out on purpose: it rides in the vertex color
+    if type(r) == "number" and not isSecret(r) then look.cr, look.cg, look.cb = r, g, b end
+    return look
+end
 
 local function TideLayout(f, n, w)
     f.n = n
     local cw = w / n
-    local mana = PowerBarColor and PowerBarColor.MANA
-    local r, g, b = mana and mana.r or 0.12, mana and mana.g or 0.38, mana and mana.b or 0.95
+    local look = ManaBarLook()
     for i = 1, n do
         local col = f.cols[i]
         if not col then
             col = f:CreateTexture(nil, "ARTWORK", nil, 1)
-            col:SetColorTexture(1, 1, 1, 1)
-            if col.SetGradient and CreateColor then -- deep at the bottom, light at the surface
-                col:SetGradient("VERTICAL", CreateColor(r * 0.45, g * 0.45, b * 0.6, 0.95),
-                    CreateColor(r + (1 - r) * 0.4, g + (1 - g) * 0.4, b + (1 - b) * 0.4, 0.92))
-            else
-                col:SetVertexColor(r, g, b, 0.9)
-            end
             f.cols[i] = col
             f.y[i], f.v[i] = f.y[i] or 0, 0
         end
+        -- each column is its own slice of the mana bar's texture, left to right
+        col:SetTexture(look.file)
+        local span = look.r - look.l
+        col:SetTexCoord(look.l + span * (i - 1) / n, look.l + span * i / n, look.t, look.b)
+        col:SetVertexColor(look.cr, look.cg, look.cb, 1)
         col:ClearAllPoints()
         col:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", (i - 1) * cw, 0)
         col:SetWidth(cw + 0.05) -- a hair of overlap: no seams between columns
-        if i < n and f.CreateLine and not f.lines[i] then
-            local line = f:CreateLine(nil, "OVERLAY")
-            line:SetColorTexture(1, 1, 1, 1)
-            line:SetThickness(1.4)
-            f.lines[i] = line
+    end
+    for i = n + 1, #f.cols do f.cols[i]:Hide() end
+    -- the surface: one line segment for every two columns
+    f.segs = math.floor((n - 1) / 2)
+    for s = 1, #f.lines do f.lines[s]:Hide() end
+    if f.CreateLine then
+        for s = 1, f.segs do
+            if not f.lines[s] then
+                local line = f:CreateLine(nil, "OVERLAY")
+                line:SetColorTexture(1, 1, 1, 1)
+                line:SetThickness(1.2)
+                f.lines[s] = line
+            end
         end
     end
-    for i = n + 1, #f.cols do
-        f.cols[i]:Hide()
-        if f.lines[i] then f.lines[i]:Hide() end
-    end
-    if f.lines[n] then f.lines[n]:Hide() end
+    f.tinted = nil
 end
 
 local function TideUpdate(f, elapsed)
     local w, h = f:GetWidth(), f:GetHeight()
     if not w or w < 6 then return end
-    local n = math.max(3, math.min(120, math.floor(w / 2)))
+    local n = math.max(3, math.min(200, math.floor(w))) -- one column per unit of width: smooth
     if n ~= f.n then TideLayout(f, n, w) end
     local cw = w / n
     local y, v, top = f.y, f.v, f.top
+    local level = h * TIDE_FILL * S.own
 
-    local function Level(lively) return lively > 0.01 and h * (0.15 + 0.75 * lively) or 0 end
-    local level = Level(S.now)
-
-    -- a regen tick pours in at the left
-    if S.flash > f.lastFlash then
-        local push = 0.5 + 0.9 * S.now -- lifts the left end by about 1 to 3 pixels
-        for i = 1, math.min(4, n) do v[i] = v[i] + push * (5 - i) / 4 end
+    -- a regen tick: a gentle roll in from the left
+    if S.flash > f.lastFlash and level > 0 then
+        local push = 0.12 + 0.2 * S.own
+        for i = 1, math.min(10, n) do v[i] = v[i] + push * (11 - i) / 10 end
     end
     f.lastFlash = S.flash
 
@@ -368,7 +430,7 @@ local function TideUpdate(f, elapsed)
             v[i] = v[i] + TENSION * (level - y[i]) - DAMPING * v[i]
             y[i] = y[i] + v[i]
         end
-        for _ = 1, 2 do -- each column drags its neighbours: this is what carries a ripple along
+        for _ = 1, 3 do -- each column drags its neighbours: carries a ripple along and keeps the surface smooth
             for i = 2, n do
                 local d = SPREAD * (y[i] - y[i - 1])
                 v[i - 1], y[i - 1] = v[i - 1] + d, y[i - 1] + d * 0.5
@@ -377,12 +439,12 @@ local function TideUpdate(f, elapsed)
         end
     end
 
-    -- the standing swell: rolls faster and a little taller with more regen
-    f.time = f.time + (elapsed or 0) * (0.8 + 3 * S.now)
-    local swell = level > 0 and (0.3 + 1.2 * S.now) or 0
+    -- one long, slow swell across the whole channel (not a row of waves)
+    f.time = f.time + (elapsed or 0) * (0.5 + 1.2 * S.own)
+    local swell = level > 0.5 and (0.25 + 0.45 * S.own) or 0
+    local k = 2 * math.pi * 1.25 / n
     for i = 1, n do
-        local yy = y[i] + swell * (math.sin(i * 0.33 - f.time * 1.6) + 0.4 * math.sin(i * 0.14 + f.time))
-        yy = math.max(0, math.min(h, yy))
+        local yy = math.max(0, math.min(h, y[i] + swell * math.sin(i * k - f.time)))
         top[i] = yy
         local col = f.cols[i]
         if yy < 0.3 then
@@ -392,29 +454,32 @@ local function TideUpdate(f, elapsed)
             col:Show()
         end
     end
-    local shine = 0.7 + 0.3 * S.flash
-    for i = 1, n - 1 do
-        local line = f.lines[i]
+
+    local tint = S.r + S.g * 2 + S.b * 4
+    for s = 1, f.segs do
+        local line = f.lines[s]
         if line then
-            if top[i] < 0.3 and top[i + 1] < 0.3 then
+            local a, b = 2 * s - 1, 2 * s + 1
+            if top[a] < 0.3 and top[b] < 0.3 then
                 line:Hide()
             else
-                line:SetStartPoint("BOTTOMLEFT", f, (i - 0.5) * cw, top[i])
-                line:SetEndPoint("BOTTOMLEFT", f, (i + 0.5) * cw, top[i + 1])
-                line:SetVertexColor(S.r, S.g, S.b, shine)
+                line:SetStartPoint("BOTTOMLEFT", f, (a - 0.5) * cw, top[a])
+                line:SetEndPoint("BOTTOMLEFT", f, (b - 0.5) * cw, top[b])
+                if tint ~= f.tinted then line:SetVertexColor(S.r, S.g, S.b, 0.5) end
                 line:Show()
             end
         end
     end
+    f.tinted = tint
 
-    -- tide mark: where the water stood before you cast
-    local full = Level(S.base)
+    -- tide mark: where the water stands at your full regen
+    local full = h * TIDE_FILL * S.ownFull
     local marked = S.inFive and full > level + 1.5
     f.mark:SetShown(marked)
     if marked then
         f.mark:ClearAllPoints()
-        f.mark:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, math.min(h - 1, full))
-        f.mark:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, math.min(h - 1, full))
+        f.mark:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, full)
+        f.mark:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, full)
         f.mark:SetVertexColor(S.r, S.g, S.b, 0.3)
     end
 end
@@ -838,6 +903,7 @@ function ns.RefreshManaRegen()
         for _, d in ipairs(DISPLAYS) do ns.db.manaShow[d.key] = true end
     end
     if type(ns.db.manaPos) ~= "table" then ns.db.manaPos = {} end
+    if type(ns.db.manaPeak) ~= "table" then ns.db.manaPeak = {} end
     if (ns.db.manaSet or 1) < 2 then -- the non-bar displays arrived: show just those first
         ns.db.manaSet = 2
         for _, d in ipairs(DISPLAYS) do ns.db.manaShow[d.key] = d.key >= "i" end
@@ -870,6 +936,7 @@ end
 -- /ibui mana a c f      exactly these on
 -- /ibui mana labels     letters beside the displays on / off
 -- /ibui mana test       sweep through every state, to compare them
+-- /ibui mana rescale    forget this character's highest regen (the tide's top)
 function ns.ManaCommand(arg)
     arg = (arg or ""):lower()
     if arg == "labels" then
@@ -878,6 +945,11 @@ function ns.ManaCommand(arg)
         testing = not testing
         ns.Print(testing and "Mana displays: test sweep on (regen rises and falls; a spell every 9 seconds). /ibui mana test stops it."
             or "Mana displays: test sweep off.")
+    elseif arg == "rescale" then
+        ns.db.manaPeak[PeakKey()] = nil
+        ReadRates()
+        NotePeak()
+        return ns.Print("Tide: your highest regen is now %.1f mana per second (what you have at the moment).", Peak())
     elseif arg == "all" or arg == "none" then
         for _, d in ipairs(DISPLAYS) do ns.db.manaShow[d.key] = (arg == "all") end
     elseif arg ~= "" then
@@ -886,13 +958,13 @@ function ns.ManaCommand(arg)
             if BY_KEY[letter] then picked[letter] = true end
         end
         if not next(picked) then
-            return ns.Print("Mana displays: use letters a to l or t, or all / none / labels / test.")
+            return ns.Print("Mana displays: use letters a to l or t, or all / none / labels / test / rescale.")
         end
         for _, d in ipairs(DISPLAYS) do ns.db.manaShow[d.key] = picked[d.key] or false end
     end
     ns.RefreshManaRegen()
     if arg ~= "labels" and arg ~= "test" then
-        ns.Print("Mana displays (/ibui mana a c = only those, all, none, labels, test):")
+        ns.Print("Mana displays (/ibui mana a c = only those, all, none, labels, test, rescale):")
         for _, d in ipairs(DISPLAYS) do
             local state = ns.db.manaShow[d.key] and "|cff8fbc5aon|r" or "|cff888888off|r"
             print(("  |cffffd200%s|r  %s  %s%s"):format(d.key:upper(), state, d.name,
@@ -908,8 +980,8 @@ function ns.ManaRegenStats()
     for _, d in ipairs(DISPLAYS) do
         if d.failed then failed[#failed + 1] = d.key .. ":" .. d.failed end
     end
-    return ("mana regen: base=%.2f/s casting=%.2f/s max=%d cast=%.2f full=%.2f now=%.2f hiddenSeen=%s gainGap=%.2fs inFiveSec=%s failed=[%s]"):format(
-        rate.base, rate.casting, rate.max, S.cast, S.base, S.now, tostring(rate.hidden),
+    return ("mana regen: base=%.2f/s casting=%.2f/s peak=%.2f/s max=%d cast=%.2f full=%.2f now=%.2f tide=%.2f hiddenSeen=%s gainGap=%.2fs inFiveSec=%s failed=[%s]"):format(
+        rate.base, rate.casting, Peak(), rate.max, S.cast, S.base, S.now, S.own, tostring(rate.hidden),
         gainGap, tostring(startTime ~= nil), table.concat(failed, "; "))
 end
 

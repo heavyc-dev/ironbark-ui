@@ -60,6 +60,11 @@ end
 Enum = { PowerType = { Mana = 0 } }
 local regenBase, regenCasting, powerType = 12, 3, 0
 function GetTime() return clock end
+function InCombatLockdown() return false end
+function UnitName() return "Tester" end
+function GetRealmName() return "Realm" end
+function Frame:GetVertexColor() return 0.1, 0.4, 0.9, 1 end
+function Frame:GetTexture() return 12345 end
 function UnitClass() return "Druid", "DRUID" end
 function UnitPowerType() return powerType end
 function UnitPowerMax() return 1500 end
@@ -102,6 +107,19 @@ assert(Check("inside the five second rule"):find("inFiveSec=true"), "the cast di
 Fire("UNIT_POWER_UPDATE", "player", "MANA")
 Tick(4, 0.05)
 assert(Check("after the five seconds"):find("inFiveSec=false"), "the five seconds never ended")
+
+-- the tide is measured against this character's own range
+local tide = tonumber(ns.ManaRegenStats():match("tide=([%d.]+)"))
+assert(tide and tide > 0.99, "tide should be full at your highest regen, got " .. tostring(tide))
+Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-2", 774)
+Tick(1, 0.05)
+tide = tonumber(ns.ManaRegenStats():match("tide=([%d.]+)"))
+assert(tide > 0.1 and tide < 0.2, "tide should be a shallow while casting, got " .. tostring(tide))
+Tick(5, 0.05)
+regenBase = 6                           -- lost a buff: half your usual regen
+Tick(1, 0.05)
+tide = tonumber(ns.ManaRegenStats():match("tide=([%d.]+)"))
+assert(tide > 0.3 and tide < 0.7, "tide should sit part way at half your usual regen, got " .. tostring(tide))
 
 regenBase, regenCasting = 0, 0          -- no regen at all
 Tick(2, 0.05); Check("no regen")
