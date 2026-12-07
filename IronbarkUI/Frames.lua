@@ -568,7 +568,6 @@ function ns.Debug()
     if ns.BarGaps then add("%s", ns.BarGaps()) end
     if ns.BagStats then add("%s", ns.BagStats()) end
     if ns.ThemeStats then add("%s", ns.ThemeStats()) end
-    if ns.ManaRegenStats then add("%s", ns.ManaRegenStats()) end
     if ns.CastGhostStats then add("%s", ns.CastGhostStats()) end
     if ns.BuffStats then add("%s", ns.BuffStats()) end
     if ns.ChatStats then add("%s", ns.ChatStats()) end

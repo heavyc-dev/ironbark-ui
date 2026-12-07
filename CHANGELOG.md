@@ -2,30 +2,6 @@
 
 ## Unreleased
 
-- Mana regen tide: your mana bar becomes water. How far it is filled still
-  shows your mana; how high the water stands inside it shows how much is
-  coming back, against your own range: brim full at the highest regen this
-  character has had out of combat, half height at what you keep while
-  casting, and a third, flat and still, with none. While mana is coming back
-  the surface has small random waves. Casting lets it sink, with a tide mark
-  left at your full regen for the five seconds; then it rises again. The
-  mana text and the five second spark stay on top. The waterline is a bright
-  line with a soft glow (grey with no regen, moonlight while mana comes back,
-  gold far above normal); a faint copy of it crosses the empty part of the
-  bar and a slim gauge past the bar's end repeats the level, so it reads at
-  any mana. `/ibui mana rescale` forgets the remembered highest. Option under
-  Frames.
-- Mana regen, other displays (still available through `/ibui mana`): twelve
-  more lettered ways of showing the same thing. Bars: a strip under the mana bar, under the cast
-  bar, a free bar, a gauge beside the player frame, pips, a dial on the
-  portrait, a line over Action Bar 1 and a tick meter. Not bars: a marker
-  ahead of your mana showing where you will be in five seconds, a glow under
-  the mana bar, a moon that waxes with regen, and wisps circling your
-  portrait. The solid part is the
-  regen you keep while casting; the paler part is the rest, dark for five
-  seconds after a spell; gold is far above normal. `/ibui mana` lists them,
-  `/ibui mana a c` keeps only those, `/ibui mana test` sweeps through every
-  state. Option under Frames.
 - Bank: Ironbark's own bank window, built like the bag window: search,
   Sections view, pins, drag to rearrange and the category sort. Its Bank bags
   button shows the game's own bank window for buying slots and swapping bank

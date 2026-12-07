@@ -20,7 +20,6 @@ ns.defaults = {
     tooltipCursor     = true,     -- tooltips follow the mouse
     tooltipCombatHide = true,     -- combat: no friendly-unit / action button tooltips (Alt shows one)
     castBarAlways     = true,     -- empty cast bar frame stays on screen between casts
-    manaRegenFlow     = true,     -- mana bar shows how much mana is coming back
     buffReminders     = true,     -- missing-buff icons on you, party and raid frames
     buffCombat        = true,     -- ...kept up (and clickable) in combat
     hotIcons          = true,     -- your HoTs under the left side of party frames
@@ -174,7 +173,8 @@ ev:SetScript("OnEvent", function(_, event, arg1)
         -- settings for features that were removed
         for _, k in ipairs({ "woodFrames", "moonBackplate", "fadeStacks", "castTexture", "chatAltMenu",
             "lStacks", "barGap", "textAlways", "mirrorTarget", "partyAlwaysShow", "partyCentered",
-            "partyStyle", "preset", "debug", "barDump" }) do
+            "partyStyle", "preset", "debug", "barDump",
+            "manaRegenFlow", "manaShow", "manaLabels", "manaPos", "manaPeak", "manaSet" }) do
             IronbarkUIDB[k] = nil
         end
         -- tooltips-follow-mouse became the default (0.2.1)
@@ -222,7 +222,6 @@ local HELP = {
     { "/ibui chatsetup [undo]", "chat tabs: General, Combat Log, Social, World, Loot" },
     { "/ibui copy", "list the current chat tab's recent messages; pick some, Ctrl+C" },
     { "/ibui meters", "show / hide the meters now" },
-    { "/ibui mana [a-h | all | none | labels | test]", "mana regen displays: list, pick, preview" },
     { "/ibui buffs test", "preview every buff reminder icon" },
     { "/ibui probe", "support: 40s of notes on heals and auras, saved on /reload" },
     { "/ibui debug", "save diagnostics (then /reload)" },
@@ -264,8 +263,6 @@ SlashCmdList.IRONBARKUI = function(msg)
         if ns.ToggleBuffTest then ns.ToggleBuffTest() end
     elseif cmd == "probe" then
         if ns.Probe then ns.Probe() end
-    elseif cmd == "mana" then
-        if ns.ManaCommand then ns.ManaCommand(arg) else ns.Print("Your class doesn't use mana.") end
     elseif cmd == "meters" then
         if ns.ToggleMeterTest then ns.ToggleMeterTest() else ns.Print("Meters aren't available on this client.") end
     elseif cmd == "arrange" then
