@@ -9,7 +9,7 @@
 --     across the bar over those 5 seconds.
 --
 --  2. Regen displays: how MUCH mana is coming back right now. While this is
---     being tried out there are eight of them, lettered so they can be told
+--     being tried out there are twelve of them, lettered so they can be told
 --     apart (/ibui mana):
 --
 --       A  strip under the mana bar          two-tone bar
@@ -20,6 +20,15 @@
 --       F  dial on the player portrait       round fill
 --       G  line over Action Bar 1            two-tone bar
 --       H  tick meter near your character    fills between regen ticks
+--       I  reach marker on the mana bar      a line ahead of your mana: where
+--                                            you will be in 5 seconds, to scale
+--       J  underglow                         light spilling from under the
+--                                            mana bar, taller with more regen
+--       K  moon beside the player frame      waxes with regen, wanes after a
+--                                            spell
+--       L  wisps around your portrait        more of them, circling faster,
+--                                            the more regen; the ones you
+--                                            lose by casting go dim
 --
 --     Two-tone: the solid part is what you get even while casting (mana per
 --     5 on gear, talents that keep regen going); the paler part is the rest
@@ -148,25 +157,27 @@ end
 --    cast    0..1  regen you keep while casting          (eased)
 --    base    0..1  your full regen                       (eased)
 --    now     0..1  what you are getting at this moment   (eased)
+--    share   0..1  the same, as the true share of your pool per 5s (eased)
 --    inFive        inside the five second rule
 --    fiveP   0..1  how far through those five seconds
 --    flash   1..0  mana just came back (fades)
 --    tickP   0..1  how far to the next regen tick
 --    r, g, b       moonlight, or gold when boosted
 -------------------------------------------------------------------------------
-local S = { cast = 0, base = 0, now = 0, inFive = false, fiveP = 0, flash = 0, tickP = 0, r = 1, g = 1, b = 1 }
+local S = { cast = 0, base = 0, now = 0, share = 0, inFive = false, fiveP = 0, flash = 0, tickP = 0, r = 1, g = 1, b = 1 }
 local lastCast, lastGain, lastPulse, gainGap = 0, 0, 0, 2
 local testing, sinceRead = false, 1
 
 local function UpdateState(elapsed)
     local t = GetTime()
-    local cast, base, boosted, inFive, fiveP
+    local cast, base, boosted, inFive, fiveP, share
     if testing then -- a slow sweep through every state, to compare displays
         base = 0.55 + 0.45 * math.sin(t * 0.35)
         cast = base * 0.35
         boosted = base > 0.97
         inFive = (t % 9) < 5
         fiveP = (t % 9) / 5
+        share = ((inFive and cast or base) ^ 2) * FULL_SHARE
         if t - lastGain >= 2 then lastGain, S.flash = t, 1 end
     else
         sinceRead = sinceRead + elapsed
@@ -178,11 +189,14 @@ local function UpdateState(elapsed)
         base, boosted = Lively(rate.base)
         inFive = startTime ~= nil
         fiveP = inFive and (t - startTime) / WINDOW or 0
+        local perSecond = inFive and rate.casting or rate.base
+        share = rate.max > 0 and math.min(1, math.max(0, perSecond) * 5 / rate.max) or 0
     end
     local ease = math.min(1, elapsed * 4) -- never jump
     S.cast = S.cast + (cast - S.cast) * ease
     S.base = S.base + (math.max(base, cast) - S.base) * ease
     S.now = S.now + ((inFive and cast or base) - S.now) * ease
+    S.share = S.share + (share - S.share) * ease
     S.inFive, S.fiveP = inFive, math.min(1, fiveP)
     if S.flash > 0 then S.flash = math.max(0, S.flash - elapsed * 2) end
     local gap = math.max(1, math.min(3, gainGap))
@@ -418,6 +432,170 @@ local DISPLAYS = {
         f.fill:SetVertexColor(S.r + (1 - S.r) * white, S.g + (1 - S.g) * white, S.b + (1 - S.b) * white,
             0.25 + 0.75 * S.now)
     end },
+
+    { key = "i", name = "reach marker on the mana bar", build = function()
+        local bar = ManaBar()
+        local barFill = bar and bar.GetStatusBarTexture and bar:GetStatusBarTexture()
+        if not barFill then return end
+        -- as wide as the bar, a little taller: what is drawn past the bar's end is cut off
+        local f = CreateFrame("Frame", nil, bar)
+        f:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, 3)
+        f:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 0, -3)
+        f:SetFrameLevel(bar:GetFrameLevel() + 2)
+        if f.SetClipsChildren then f:SetClipsChildren(true) end
+        -- Everything hangs off the right edge of the bar's own fill texture,
+        -- so nothing here needs to know how much mana you have.
+        f.band = f:CreateTexture(nil, "ARTWORK", nil, 1)
+        f.band:SetColorTexture(1, 1, 1, 1)
+        f.band:SetBlendMode("ADD")
+        f.band:SetPoint("TOPLEFT", barFill, "TOPRIGHT")
+        f.band:SetPoint("BOTTOMLEFT", barFill, "BOTTOMRIGHT")
+        f.line = f:CreateTexture(nil, "ARTWORK", nil, 3)
+        f.line:SetColorTexture(1, 1, 1, 1)
+        f.line:SetWidth(2)
+        f.glow = f:CreateTexture(nil, "ARTWORK", nil, 2)
+        f.glow:SetTexture(SPARK)
+        f.glow:SetBlendMode("ADD")
+        f.fillEdge = barFill
+        return f
+    end, update = function(f)
+        local reach = ManaBar():GetWidth() * S.share
+        local on = reach >= 1.5
+        f.band:SetShown(on)
+        f.line:SetShown(on)
+        f.glow:SetShown(on)
+        if not on then return end
+        f.band:SetWidth(reach)
+        f.band:SetVertexColor(S.r, S.g, S.b, 0.10 + 0.10 * S.flash)
+        f.line:ClearAllPoints()
+        f.line:SetPoint("TOP", f.fillEdge, "TOPRIGHT", reach, 3)
+        f.line:SetPoint("BOTTOM", f.fillEdge, "BOTTOMRIGHT", reach, -3)
+        f.line:SetVertexColor(S.r, S.g, S.b, 0.75 + 0.25 * S.flash)
+        f.glow:ClearAllPoints()
+        f.glow:SetPoint("CENTER", f.fillEdge, "RIGHT", reach, 0)
+        f.glow:SetSize(10, f:GetHeight() * 1.8)
+        f.glow:SetVertexColor(S.r, S.g, S.b, 0.35 + 0.5 * S.flash)
+    end },
+
+    { key = "j", name = "underglow beneath the mana bar", build = function()
+        local bar = ManaBar()
+        if not bar then return end
+        local f = CreateFrame("Frame", nil, bar)
+        f:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, 0)
+        f:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT", 0, 0)
+        f:SetHeight(12)
+        f:SetFrameLevel(bar:GetFrameLevel() + 2)
+        local function Light(sub)
+            local tex = f:CreateTexture(nil, "ARTWORK", nil, sub)
+            tex:SetColorTexture(1, 1, 1, 1)
+            tex:SetBlendMode("ADD")
+            tex:SetPoint("TOPLEFT", f, "TOPLEFT")
+            return tex
+        end
+        f.full, f.kept = Light(1), Light(2) -- your full regen; the part you keep while casting
+        return f
+    end, update = function(f)
+        local w = f:GetWidth()
+        local function Shine(tex, level, alpha)
+            local on = level > 0.02 and alpha > 0.01 and CreateColor ~= nil
+            tex:SetShown(on)
+            if not on then return end
+            tex:SetSize(w, 2 + 10 * level) -- taller with more regen
+            -- bright against the bar, fading to nothing below it
+            tex:SetGradient("VERTICAL", CreateColor(S.r, S.g, S.b, 0), CreateColor(S.r, S.g, S.b, alpha))
+        end
+        Shine(f.full, S.base, S.inFive and 0.08 or (0.30 + 0.25 * S.flash))
+        Shine(f.kept, S.cast, 0.45 + 0.30 * S.flash)
+    end },
+
+    { key = "k", name = "moon beside the player frame", build = function()
+        local mana, health = ManaBar(), PlayerFrame and PlayerFrame.healthbar
+        if not (mana and health) then return end
+        local f = CreateFrame("Frame", nil, mana)
+        f:SetSize(24, 24)
+        f:SetPoint("LEFT", health, "BOTTOMRIGHT", 8, 0)
+        f:SetFrameLevel(mana:GetFrameLevel() + 3)
+        f.halo = f:CreateTexture(nil, "BACKGROUND")
+        f.halo:SetTexture(CIRCLE)
+        f.halo:SetBlendMode("ADD")
+        f.halo:SetPoint("CENTER")
+        f.disc = f:CreateTexture(nil, "ARTWORK", nil, 1)
+        f.disc:SetTexture(CIRCLE)
+        f.disc:SetAllPoints(f)
+        -- the unlit part: a dark disc that slides off as regen grows, cut to the moon's shape
+        f.shadow = f:CreateTexture(nil, "ARTWORK", nil, 2)
+        f.shadow:SetTexture(CIRCLE)
+        f.shadow:SetVertexColor(0.04, 0.05, 0.09, 0.94)
+        f.shadow:SetSize(24, 24)
+        if f.CreateMaskTexture and f.shadow.AddMaskTexture then
+            local mask = f:CreateMaskTexture()
+            mask:SetTexture(CIRCLE, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+            mask:SetAllPoints(f)
+            f.shadow:AddMaskTexture(mask)
+            f.masked = true
+        end
+        return f
+    end, update = function(f)
+        local size = f:GetWidth()
+        f.disc:SetVertexColor(S.r, S.g, S.b, 0.95)
+        if f.masked then
+            -- new moon with no regen, full moon at the top of the scale
+            f.shadow:ClearAllPoints()
+            f.shadow:SetPoint("CENTER", f, "CENTER", -size * 1.05 * S.now, 0)
+            f.shadow:SetShown(S.now < 0.99)
+        else -- no masks on this client: brightness instead of phase
+            f.shadow:Hide()
+            f.disc:SetVertexColor(S.r, S.g, S.b, 0.12 + 0.83 * S.now)
+        end
+        local glow = 0.10 * S.now + 0.45 * S.flash
+        local spread = size * (1.5 + 0.5 * S.flash)
+        f.halo:SetSize(spread, spread)
+        f.halo:SetVertexColor(S.r, S.g, S.b, glow)
+        f.halo:SetShown(glow > 0.01)
+    end },
+
+    { key = "l", name = "wisps around your portrait", build = function()
+        local pf = PlayerFrame
+        if not pf then return end
+        local portrait = pf.portrait or (pf.PlayerFrameContainer and pf.PlayerFrameContainer.PlayerPortrait)
+        if not portrait then return end
+        local f = CreateFrame("Frame", nil, pf)
+        f:SetAllPoints(portrait)
+        f:SetFrameLevel(pf:GetFrameLevel() + 20)
+        f.wisps, f.turn = {}, 0
+        for i = 1, 5 do
+            local wisp = {}
+            for t = 1, 3 do -- a head and two fading dots behind it
+                local dot = f:CreateTexture(nil, "OVERLAY", nil, 4 - t)
+                dot:SetTexture(CIRCLE)
+                dot:SetBlendMode("ADD")
+                wisp[t] = dot
+            end
+            f.wisps[i] = wisp
+        end
+        return f
+    end, update = function(f, elapsed)
+        local radius = f:GetWidth() / 2 + 3
+        local count = S.base > 0.02 and math.max(1, math.floor(S.base * 5 + 0.5)) or 0
+        local kept = S.cast > 0.02 and math.max(1, math.floor(S.cast * 5 + 0.5)) or 0
+        f.turn = (f.turn + (elapsed or 0) * (0.08 + 0.45 * S.now)) % 1 -- circles faster with more regen
+        for i, wisp in ipairs(f.wisps) do
+            local on = i <= count
+            -- the wisps you only have while not casting go dim for the five seconds
+            local alpha = (i <= kept and 0.95) or (S.inFive and 0.12) or 0.6
+            for t, dot in ipairs(wisp) do
+                dot:SetShown(on)
+                if on then
+                    local angle = (f.turn + (i - 1) / count - (t - 1) * 0.022) * 2 * math.pi
+                    local size = (7 - (t - 1) * 2) * (1 + 0.5 * S.flash)
+                    dot:SetSize(size, size)
+                    dot:ClearAllPoints()
+                    dot:SetPoint("CENTER", f, "CENTER", math.cos(angle) * radius, math.sin(angle) * radius)
+                    dot:SetVertexColor(S.r, S.g, S.b, alpha / t)
+                end
+            end
+        end
+    end },
 }
 
 local BY_KEY = {}
@@ -466,7 +644,7 @@ engine:SetScript("OnUpdate", function(_, elapsed)
         if f and f:IsShown() then
             f:SetAlpha(visible and 1 or 0)
             if visible then
-                local ok, err = pcall(d.update, f)
+                local ok, err = pcall(d.update, f, elapsed)
                 if not ok and not d.failed then
                     d.failed = tostring(err)
                     ns.Print("Mana display %s stopped: %s", d.key:upper(), d.failed)
@@ -505,6 +683,10 @@ function ns.RefreshManaRegen()
         for _, d in ipairs(DISPLAYS) do ns.db.manaShow[d.key] = true end
     end
     if type(ns.db.manaPos) ~= "table" then ns.db.manaPos = {} end
+    if (ns.db.manaSet or 1) < 2 then -- the non-bar displays arrived: show just those first
+        ns.db.manaSet = 2
+        for _, d in ipairs(DISPLAYS) do ns.db.manaShow[d.key] = d.key >= "i" end
+    end
 
     ev:UnregisterAllEvents()
     local sweep, flow = ns.db.manaRegenSweep, ns.db.manaRegenFlow
@@ -545,7 +727,7 @@ function ns.ManaCommand(arg)
             if BY_KEY[letter] then picked[letter] = true end
         end
         if not next(picked) then
-            return ns.Print("Mana displays: use letters a to h, or all / none / labels / test.")
+            return ns.Print("Mana displays: use letters a to l, or all / none / labels / test.")
         end
         for _, d in ipairs(DISPLAYS) do ns.db.manaShow[d.key] = picked[d.key] or false end
     end

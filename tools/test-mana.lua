@@ -16,7 +16,7 @@ Frame.__index = function(_, k)
     -- any other widget method: accepted and ignored
     if type(k) == "string" and (k:match("^Set") or k:match("^Clear") or k:match("^Register")
         or k:match("^Enable") or k:match("^Start") or k:match("^Stop") or k:match("^Unregister")
-        or k == "Pause" or k == "Clear") then
+        or k:match("^Add") or k == "Pause" or k == "Clear") then
         return function() end
     end
 end
@@ -34,6 +34,8 @@ function Frame:SetAlpha(a) self.alpha = a end
 function Frame:SetWidth(w) assert(type(w) == "number" and w > 0, "SetWidth needs a positive number") end
 local function Region() return setmetatable({ scripts = {}, shown = true }, Frame) end
 Frame.CreateTexture, Frame.CreateFontString, Frame.GetStatusBarTexture = Region, Region, Region
+Frame.CreateMaskTexture = Region
+function CreateColor(r, g, b, a) return { r = r, g = g, b = b, a = a } end
 
 function CreateFrame(kind, name, parent, template)
     local f = setmetatable({ kind = kind, scripts = {}, shown = true }, Frame)

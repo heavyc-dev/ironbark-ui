@@ -2,10 +2,13 @@
 
 ## Unreleased
 
-- Mana regen displays (being tried out): eight lettered ways of showing how
-  much mana is coming back: a strip under the mana bar, a bar under the cast
+- Mana regen displays (being tried out): twelve lettered ways of showing how
+  much mana is coming back. Bars: a strip under the mana bar, under the cast
   bar, a free bar, a gauge beside the player frame, pips, a dial on the
-  portrait, a line over Action Bar 1 and a tick meter. The solid part is the
+  portrait, a line over Action Bar 1 and a tick meter. Not bars: a marker
+  ahead of your mana showing where you will be in five seconds, a glow under
+  the mana bar, a moon that waxes with regen, and wisps circling your
+  portrait. The solid part is the
   regen you keep while casting; the paler part is the rest, dark for five
   seconds after a spell; gold is far above normal. `/ibui mana` lists them,
   `/ibui mana a c` keeps only those, `/ibui mana test` sweeps through every
