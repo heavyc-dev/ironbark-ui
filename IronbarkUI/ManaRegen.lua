@@ -148,7 +148,7 @@ local level, flash, sinceRead = 0, 0, 1
 local tinted                   -- "moon" / "gold" / "white": what the textures are colored for
 local lastCast, lastGain, lastPulse, gainGap = 0, 0, 0, 0
 local STRIP_H = 3
-local STATUSBAR = "Interface\TargetingFrame\UI-StatusBar"
+local STATUSBAR = "Interface\\TargetingFrame\\UI-StatusBar"
 
 local function Tint(boosted)
     local name = boosted and "gold" or (ns.db.natureColors and ns.MOONLIGHT and "moon") or "white"
