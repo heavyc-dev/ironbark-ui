@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Druid bar spells: Insect Swarm on Shift+2, next to Moonfire on 2, so both
+  DoTs open a fight on one finger. Thorns moves to Shift+3 and Remove Curse,
+  Cure Poison and Rebirth each slide one key right; Hibernate is no longer
+  placed on the bars. Run "Bar spells" again to apply it.
+
 - Bank: Ironbark's own bank window, built like the bag window: search,
   Sections view, pins, drag to rearrange and the category sort. Its Bank bags
   button shows the game's own bank window for buying slots and swapping bank
