@@ -8,6 +8,10 @@
   there), mark any item as junk, or keep an item in a section you choose.
   Hold Alt and click to pin, Alt-right-click for the menu, or drop an item on
   a section title.
+- Bags: in Sections view, drag an item onto another to put it in front of it
+  (onto the empty slot ending a section: at its end); dragging into another
+  section moves it there. The broom keeps that order.
+- Bags: the footer shows used/total slots.
 - Bags: Sell junk button at merchants (grey items and what you marked).
 - Bags: item levels on weapons and armor (option), stacks of the same item
   shown as one in Sections view, sections collapse on a click, and the

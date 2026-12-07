@@ -79,7 +79,8 @@ the addon.
   collapses it. The broom sorts items into that order. Search box, item
   levels on gear, the keyring (key button), and a Sell junk button at
   merchants. Hold Alt and click an item to pin it; Alt-right-click to mark it
-  as junk or move it to a section, or drop it on a section title. New items
+  as junk or move it to a section, or drop it on a section title. In Sections
+  view, drag an item onto another to rearrange them. New items
   glow until hovered.
 - **Chat:** General | Combat Log | Social | World | Loot tabs (Social also gets
   group loot rolls and green-or-better gear); short channel

@@ -112,6 +112,18 @@ local function SetSection(itemID, section)
     Refresh()
 end
 
+-- Where an item sits in the order you dragged its section into (9999 = not
+-- placed by hand: after those, in the automatic order).
+local function Rank(section, itemID)
+    local list = ns.db.bagOrder[section]
+    if list and itemID then
+        for i, id in ipairs(list) do
+            if id == itemID then return i end
+        end
+    end
+    return 9999
+end
+
 local function SellValue(info)
     if info.hasNoValue or not info.itemID then return 0 end
     local price = select(11, GetItemInfo(info.hyperlink or info.itemID))
@@ -120,6 +132,8 @@ end
 
 -- Every field normalised to a number first, so the order is always consistent.
 local function SortItems(a, b)
+    local ra, rb = a.rank or 9999, b.rank or 9999 -- your own order comes first
+    if ra ~= rb then return ra < rb end
     local qa, qb = a.quality or 0, b.quality or 0
     if qa ~= qb then return qa > qb end
     local ca, cb = a.classID or 99, b.classID or 99
@@ -164,7 +178,7 @@ local function Snapshot(slots)
             current[i] = {
                 itemID = info.itemID, count = info.stackCount or 1, quality = info.quality,
                 section = SECTION_INDEX[section] or 99, classID = classID, subID = subID,
-                key = s.bag * 1000 + s.slot,
+                key = s.bag * 1000 + s.slot, rank = Rank(section, info.itemID),
             }
         else
             current[i] = false
@@ -471,24 +485,72 @@ local function ItemMenu(bag, slot, info)
     end)
 end
 
+-- Sections view: put an item in front of another one (beforeID nil = at the
+-- end of the section). The section's order is kept as a list of item ids,
+-- started from what it shows right now.
+local function MoveItem(itemID, section, beforeID)
+    local list, seen, from = {}, { [itemID] = true }, nil
+    for _, e in ipairs(shown) do
+        local id = e.info and e.info.itemID
+        if id == itemID then from = from or e.section end
+        if id and e.section == section and not seen[id] then
+            seen[id] = true
+            list[#list + 1] = id
+        end
+    end
+    local at = #list + 1
+    for i, id in ipairs(list) do
+        if id == beforeID then at = i break end
+    end
+    table.insert(list, at, itemID)
+    ns.db.bagOrder[section] = list
+    if from ~= section then SetSection(itemID, section) else Refresh() end
+end
+
+-- The item on the cursor, when it was picked up from the bags in Sections
+-- view: there a drop on another item rearranges the view instead of swapping
+-- the two real slots (which the view would sort straight back).
+local function CarriedFromBags()
+    if ns.db.bagView ~= "sections" then return nil end
+    local kind, itemID = GetCursorInfo()
+    if kind ~= "item" or not itemID then return nil end
+    for _, e in ipairs(shown) do
+        if e.info and e.bag >= BACKPACK then
+            local info = C_Container.GetContainerItemInfo(e.bag, e.slot)
+            if info and info.isLocked and info.itemID == itemID then return itemID end
+        end
+    end
+    return nil
+end
+
+local function OverlayAction(self, button)
+    local kind, carried = GetCursorInfo()
+    if kind == "item" and carried then
+        ClearCursor() -- the item itself stays in its real slot
+        if self.section and carried ~= self.itemID then MoveItem(carried, self.section, self.itemID) end
+        return
+    end
+    local info = C_Container.GetContainerItemInfo(self.bag, self.slot)
+    if not (info and info.itemID) then return end
+    if button == "RightButton" then
+        ItemMenu(self.bag, self.slot, info)
+    elseif ns.db.bagPins[info.itemID] then
+        SetSection(info.itemID, nil)
+    else
+        SetSection(info.itemID, "pinned")
+    end
+end
+
 local function Overlay(key)
     local o = overlays[key]
     if o then return o end
     o = CreateFrame("Button", nil, content)
     o:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     o:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-    o:SetScript("OnClick", function(self, button)
-        local info = C_Container.GetContainerItemInfo(self.bag, self.slot)
-        if not (info and info.itemID) then return end
-        if button == "RightButton" then
-            ItemMenu(self.bag, self.slot, info)
-        elseif ns.db.bagPins[info.itemID] then
-            SetSection(info.itemID, nil)
-        else
-            SetSection(info.itemID, "pinned")
-        end
-    end)
+    o:SetScript("OnClick", OverlayAction)
+    o:SetScript("OnReceiveDrag", OverlayAction)
     o:SetScript("OnEnter", function(self)
+        if GetCursorInfo() or not self.itemID then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetBagItem(self.bag, self.slot)
         GameTooltip:AddLine(" ")
@@ -503,13 +565,17 @@ end
 
 local function UpdateOverlays()
     for _, o in pairs(overlays) do o:Hide() end
-    if not (IsAltKeyDown() and win and win:IsShown()) then return end
+    if not (win and win:IsShown()) then return end
+    local carried = CarriedFromBags()
+    if not carried and (GetCursorInfo() or not IsAltKeyDown()) then return end
     for _, e in ipairs(shown) do
         local key = e.bag * 1000 + e.slot
         local btn = buttons[key]
-        if e.info and e.bag >= BACKPACK and btn then
+        -- every item; while carrying, also the empty slot that ends a section
+        if e.bag >= BACKPACK and btn and (e.info or (carried and e.tail)) then
             local o, holder = Overlay(key), btn:GetParent()
             o.bag, o.slot = e.bag, e.slot
+            o.section, o.itemID = e.section or e.tail, e.info and e.info.itemID
             o:SetAllPoints(holder)
             o:SetFrameLevel(holder:GetFrameLevel() + 6)
             o:Show()
@@ -532,9 +598,11 @@ local function RefreshInner()
     local free, freeList = 0, {}
     local all = {} -- every slot in bag order
     local junkCount, junkValue = 0, 0
+    local normalSlots = 0 -- slots in ordinary bags (not quivers, soul bags...)
     for bag = BACKPACK, LAST_BAG do
         local n = C_Container.GetContainerNumSlots(bag) or 0
         local _, bagFamily = C_Container.GetContainerNumFreeSlots(bag)
+        if bagFamily == 0 then normalSlots = normalSlots + n end
         for slot = 1, n do
             local info = C_Container.GetContainerItemInfo(bag, slot)
             local entry = { bag = bag, slot = slot, info = info }
@@ -548,7 +616,7 @@ local function RefreshInner()
                 table.insert(groups[section], {
                     bag = bag, slot = slot, info = info, key = bag * 1000 + slot, section = section,
                     quality = info.quality, itemID = info.itemID, count = info.stackCount or 1,
-                    classID = classID, subID = subID,
+                    classID = classID, subID = subID, rank = Rank(section, info.itemID),
                 })
                 entry.section = section
                 if section == "junk" and merchantOpen then
@@ -616,6 +684,7 @@ local function RefreshInner()
                 for _, it in ipairs(Merge(items)) do entries[#entries + 1] = it end
                 if PlaceHeader(s.key, #entries) then
                     if freeList[nextFree] then
+                        freeList[nextFree].tail = s.key
                         entries[#entries + 1] = freeList[nextFree] -- info = nil -> empty
                         nextFree = nextFree + 1
                     end
@@ -645,7 +714,7 @@ local function RefreshInner()
     end
 
     y = math.max(y - lastGap, SIZE)
-    win.FreeText:SetFormattedText("%d free", free)
+    win.FreeText:SetFormattedText("%d/%d", normalSlots - free, normalSlots)
     if win.SellJunk then
         win.SellJunk.count, win.SellJunk.value = junkCount, junkValue
         win.SellJunk:SetShown(merchantOpen and junkCount > 0)
@@ -969,7 +1038,7 @@ ev:SetScript("OnEvent", function(_, event)
         end
         return
     end
-    if event == "MODIFIER_STATE_CHANGED" then
+    if event == "MODIFIER_STATE_CHANGED" or event == "CURSOR_CHANGED" then
         if win and win:IsShown() then UpdateOverlays() end
         return
     end
@@ -1056,6 +1125,7 @@ function ns.RefreshBags()
     if type(ns.db.bagPins) ~= "table" then ns.db.bagPins = { [HEARTHSTONE] = true } end
     if type(ns.db.bagAssign) ~= "table" then ns.db.bagAssign = {} end
     if type(ns.db.bagCollapsed) ~= "table" then ns.db.bagCollapsed = {} end
+    if type(ns.db.bagOrder) ~= "table" then ns.db.bagOrder = {} end -- [section] = { itemID, ... }
     if not ns.db.combinedBags then return end
     -- another bag addon is running: leave the bags to it
     if C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("EllesmereUIBags") then return end
@@ -1085,6 +1155,7 @@ function ns.RefreshBags()
     ev:RegisterEvent("MERCHANT_SHOW")
     ev:RegisterEvent("MERCHANT_CLOSED")
     ev:RegisterEvent("MODIFIER_STATE_CHANGED")
+    pcall(ev.RegisterEvent, ev, "CURSOR_CHANGED")
     Refresh() -- an option changed while the window is open
 end
 
