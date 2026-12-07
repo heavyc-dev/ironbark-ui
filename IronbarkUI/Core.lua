@@ -20,6 +20,7 @@ ns.defaults = {
     tooltipCursor     = true,     -- tooltips follow the mouse
     tooltipCombatHide = true,     -- combat: no friendly-unit / action button tooltips (Alt shows one)
     castBarAlways     = true,     -- empty cast bar frame stays on screen between casts
+    manaRegenFlow     = true,     -- mana bar shows how much mana is coming back
     buffReminders     = true,     -- missing-buff icons on you, party and raid frames
     buffCombat        = true,     -- ...kept up (and clickable) in combat
     hotIcons          = true,     -- your HoTs under the left side of party frames

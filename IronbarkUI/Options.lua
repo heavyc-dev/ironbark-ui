@@ -121,6 +121,9 @@ local function Build()
     Checkbox("castBarAlways", "Always show cast bar",
         "Keep an empty cast bar frame on screen between casts.",
         function() if ns.UpdateCastGhost then ns.UpdateCastGhost() end end)
+    Checkbox("manaRegenFlow", "Mana regen on the mana bar",
+        "Your mana bar shows how much mana is coming back: streaks drift along it, more of them and faster the higher your regen, the filled part glows in the same steps, and each bit of mana that comes back flashes at the bar's edge. After a spell it drops to what you still get while casting (mana per 5, talents) instead of stopping. Gold means far above normal, like drinking.",
+        function() if ns.RefreshManaRegen then ns.RefreshManaRegen() end end)
     Checkbox("tooltipCursor", "Tooltips follow mouse",
         "Tooltips that normally sit in the bottom-right corner appear beside your cursor instead. Off: they stay in the corner, above the meters.")
     Checkbox("tooltipCombatHide", "Fewer tooltips in combat",
