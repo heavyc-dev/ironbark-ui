@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Bags: search box; items that don't match fade (a section name matches its
+  items).
+- Bags: pin items to a Pinned section at the top (the Hearthstone starts
+  there), mark any item as junk, or keep an item in a section you choose.
+  Hold Alt and click to pin, Alt-right-click for the menu, or drop an item on
+  a section title.
+- Bags: Sell junk button at merchants (grey items and what you marked).
+- Bags: item levels on weapons and armor (option), stacks of the same item
+  shown as one in Sections view, sections collapse on a click, and the
+  keyring as a section (key button).
+
 ## 1.1.9
 
 - Apply: no more "Interface action failed". Bar spells are picked up by the

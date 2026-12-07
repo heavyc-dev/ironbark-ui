@@ -122,7 +122,10 @@ local function Build()
 
     Header("Bags")
     Checkbox("combinedBags", "One bag window",
-        "All bags in one window with a category sort and a Sections view. Stands down while EllesmereUI's bags are enabled. Turning off needs /reload.",
+        "All bags in one window: search, a category sort, a Sections view with pinned items and stacks shown as one, the keyring, and Sell junk at merchants. Hold Alt and click an item to pin it; Alt-right-click to mark it as junk or move it to a section. Stands down while EllesmereUI's bags are enabled. Turning off needs /reload.",
+        function() if ns.RefreshBags then ns.RefreshBags() end end)
+    Checkbox("bagItemLevels", "Item levels on gear",
+        "The item level of weapons and armor in the corner of their bag slot, in the item's quality color.",
         function() if ns.RefreshBags then ns.RefreshBags() end end)
 
     Header("Chat")

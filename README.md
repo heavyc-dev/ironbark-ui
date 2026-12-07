@@ -74,8 +74,13 @@ the addon.
   range.
 - **Minimap:** zoom buttons hidden, mouse wheel zooms.
 - **Bags:** one bag window: your real slot layout, or a Sections view
-  (Equipment, Consumables, Quest, Gathering, Reagents, Other, Junk). The broom
-  sorts items into that order. New items glow until hovered.
+  (Pinned, Equipment, Consumables, Quest, Gathering, Reagents, Other, Junk)
+  where stacks of the same item show as one and a click on a section title
+  collapses it. The broom sorts items into that order. Search box, item
+  levels on gear, the keyring (key button), and a Sell junk button at
+  merchants. Hold Alt and click an item to pin it; Alt-right-click to mark it
+  as junk or move it to a section, or drop it on a section title. New items
+  glow until hovered.
 - **Chat:** General | Combat Log | Social | World | Loot tabs (Social also gets
   group loot rolls and green-or-better gear); short channel
   tags, buttons and background on mouseover, class-colored names, timestamps,

@@ -24,6 +24,7 @@ ns.defaults = {
     buffCombat        = true,     -- ...kept up (and clickable) in combat
     hotIcons          = true,     -- your HoTs under the left side of party frames
     combinedBags      = true,     -- one bag window
+    bagItemLevels     = true,     -- item level on weapons and armor in the bag window
     chatPolish        = true,     -- master switch for every chat* below
     chatAutoHide      = true,     -- chat fades away 30s after the last activity that matters
     questTracker      = true,     -- Ironbark's own quest tracker
@@ -44,6 +45,8 @@ ns.defaults = {
     classTheme        = true,     -- class crest as the bag window portrait
     bagView           = "bags",   -- "bags" = real slot order, "sections" = grouped
     bagBarOpen        = false,    -- bag bar next to the micro menu starts collapsed
+    bagStack          = true,     -- Sections view: stacks of the same item shown as one
+    bagKeys           = false,    -- keyring section (the key button in the bag window)
     chatShortTags     = true,     -- [T] [G] [P] instead of long channel names
     chatHideButtons   = true,     -- side buttons on mouseover only
     chatClearBg       = true,     -- background on mouseover only

@@ -6,7 +6,13 @@
 --  tooltips exactly like stock bags. Items are grouped into sections and
 --  sorted inside each one automatically; nothing moves inside your real bags.
 --
---    Equipment | Consumables | Quest | Gathering | Reagents | Other | Junk
+--    Pinned | Equipment | Consumables | Quest | Gathering | Reagents | Other | Junk
+--
+--  On top of that: a search box, item levels on gear, stacks of the same item
+--  shown as one (Sections view), sections that collapse on a click, the
+--  keyring as its own section, and a Sell junk button at merchants. Hold Alt
+--  to organise: Alt-click pins an item, Alt-right-click opens a menu (pin,
+--  junk, move to a section); an item dropped on a section title moves there.
 --
 --  Blizzard's combined bag stays in charge of open/close state (keybinds,
 --  merchant, bank, Esc) but is parked on a hidden parent; this window mirrors
@@ -14,7 +20,8 @@
 --
 --  Secure item buttons must never be CREATED in combat (that taints item use).
 --  Buttons are created out of combat and reused; anything missing in combat
---  is filled in when combat ends.
+--  is filled in when combat ends. Nothing of ours is ever stored ON a template
+--  button either (that taints item use too): extras live in side tables.
 -------------------------------------------------------------------------------
 local _, ns = ...
 
@@ -22,6 +29,9 @@ local COLUMNS, SIZE, GAP = 10, 37, 4
 local EMPTY_SLOT = "Interface\\PaperDoll\\UI-Backpack-EmptySlot"
 local SECTION_GAP, HEADER_H = 8, 16
 local BACKPACK, LAST_BAG = 0, NUM_BAG_SLOTS or 4
+local KEYRING = Enum.BagIndex and Enum.BagIndex.Keyring -- WoW Forever has one
+local HEARTHSTONE = 6948
+local GetItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 
 local IC = Enum.ItemClass or {}
 local CLS_CONSUMABLE = IC.Consumable or 0
@@ -37,6 +47,7 @@ local POOR = (Enum.ItemQuality and Enum.ItemQuality.Poor) or 0
 local GATHERED = { [5] = true, [6] = true, [7] = true, [8] = true, [9] = true, [10] = true }
 
 local SECTIONS = {
+    { key = "pinned",      label = "Pinned" },
     { key = "equipment",   label = "Equipment" },
     { key = "consumables", label = "Consumables" },
     { key = "quest",       label = "Quest" },
@@ -46,15 +57,31 @@ local SECTIONS = {
     { key = "junk",        label = "Junk" },
 }
 
+local SECTION_INDEX, SECTION_LABEL = {}, { free = "Free", keys = "Keys" }
+for i, s in ipairs(SECTIONS) do
+    SECTION_INDEX[s.key], SECTION_LABEL[s.key] = i, s.label
+end
+
 local win, content
 local buttons = {}      -- [bag*1000+slot] = item button (reused)
-local headers = {}      -- [sectionKey] = FontString
+local decor = {}        -- [bag*1000+slot] = { frame, level } drawn over the button
+local overlays = {}     -- [bag*1000+slot] = Alt-click catcher
+local headers = {}      -- [sectionKey] = section title button
+local shown = {}        -- entries laid out by the last refresh
 local pendingCombat = false
+local query = ""        -- search text, lower case
+local merchantOpen = false
+local Refresh
+
+local function ItemName(info)
+    return (info.hyperlink and info.hyperlink:match("%[(.-)%]")) or ""
+end
 
 -------------------------------------------------------------------------------
---  Classification
+--  Classification: a pin wins, then a section you chose for the item, then
+--  what the item is.
 -------------------------------------------------------------------------------
-local function Classify(bag, slot, info)
+local function AutoSection(bag, slot, info)
     if info.quality == POOR then return "junk" end
     local q = C_Container.GetContainerItemQuestInfo and C_Container.GetContainerItemQuestInfo(bag, slot)
     local _, _, _, _, _, classID, subID = C_Item.GetItemInfoInstant(info.itemID or info.itemLink)
@@ -66,6 +93,29 @@ local function Classify(bag, slot, info)
     end
     if classID == CLS_REAGENT then return "reagents" end
     return "other", classID, subID
+end
+
+local function Classify(bag, slot, info)
+    local id = info.itemID
+    if id then
+        if ns.db.bagPins[id] then return "pinned" end
+        local to = ns.db.bagAssign[id]
+        if to and SECTION_INDEX[to] then return to end
+    end
+    return AutoSection(bag, slot, info)
+end
+
+-- section = "pinned", any other section key (kept there), or nil (automatic)
+local function SetSection(itemID, section)
+    ns.db.bagPins[itemID] = (section == "pinned") or nil
+    ns.db.bagAssign[itemID] = (section ~= "pinned" and SECTION_INDEX[section]) and section or nil
+    Refresh()
+end
+
+local function SellValue(info)
+    if info.hasNoValue or not info.itemID then return 0 end
+    local price = select(11, GetItemInfo(info.hyperlink or info.itemID))
+    return (price or 0) * (info.stackCount or 1)
 end
 
 -- Every field normalised to a number first, so the order is always consistent.
@@ -89,9 +139,6 @@ end
 --  Stops on combat, when you pick something up, or after a safety limit.
 --  Quivers, ammo pouches and soul bags are left alone.
 -------------------------------------------------------------------------------
-local SECTION_INDEX = {}
-for i, s in ipairs(SECTIONS) do SECTION_INDEX[s.key] = i end
-
 local function SortableSlots()
     local list = {}
     for bag = BACKPACK, LAST_BAG do
@@ -221,10 +268,17 @@ local function GetButton(bag, slot)
     btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     btn:RegisterForDrag("LeftButton")
     buttons[key] = btn
+    -- our own drawing goes on a sibling frame over the button
+    local over = CreateFrame("Frame", nil, holder)
+    over:SetAllPoints(holder)
+    local level = over:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+    level:SetPoint("TOPLEFT", 2, -2)
+    decor[key] = { frame = over, level = level }
     return btn
 end
 
-local function PaintButton(btn, bag, slot, info)
+-- count: shown instead of the slot's own stack size (stacks shown as one)
+local function PaintButton(btn, bag, slot, info, count)
     btn:Show() -- ContainerFrameItemButtonTemplate starts hidden
     -- The template resets its own frame level, so anything drawn on a frame
     -- behind it can end up on top. Pin levels, and draw empty slots as the
@@ -254,12 +308,34 @@ local function PaintButton(btn, bag, slot, info)
     local icon = (info and info.iconFileID) or EMPTY_SLOT
     if btn.SetItemButtonTexture then btn:SetItemButtonTexture(icon) else SetItemButtonTexture(btn, icon) end
     if btn.icon then btn.icon:Show() end
-    SetItemButtonCount(btn, info and info.stackCount or 0)
+    SetItemButtonCount(btn, count or (info and info.stackCount) or 0)
     SetItemButtonDesaturated(btn, info and info.isLocked)
     if SetItemButtonQuality then
         SetItemButtonQuality(btn, info and info.quality, info and info.itemLink)
     end
-    if btn.JunkIcon then btn.JunkIcon:SetShown(info and info.quality == POOR and not info.hasNoValue) end
+    if btn.JunkIcon then
+        btn.JunkIcon:SetShown(info and not info.hasNoValue and Classify(bag, slot, info) == "junk" or false)
+    end
+    -- item level on weapons and armor, in the item's quality color
+    local d = decor[bag * 1000 + slot]
+    if d then
+        d.frame:SetFrameLevel(btn:GetFrameLevel() + 2)
+        local level
+        if info and info.itemID and info.hyperlink and ns.db.bagItemLevels and C_Item.GetDetailedItemLevelInfo then
+            local _, _, _, _, _, classID = C_Item.GetItemInfoInstant(info.itemID)
+            if classID == CLS_WEAPON or classID == CLS_ARMOR then
+                level = C_Item.GetDetailedItemLevelInfo(info.hyperlink)
+            end
+        end
+        if level and level > 1 then
+            local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[info.quality or 1]
+            d.level:SetText(level)
+            d.level:SetTextColor(c and c.r or 1, c and c.g or 1, c and c.b or 1)
+            d.level:Show()
+        else
+            d.level:Hide()
+        end
+    end
     if btn.IconQuestTexture then
         local q = info and C_Container.GetContainerItemQuestInfo and C_Container.GetContainerItemQuestInfo(bag, slot)
         if q and q.questID and not q.isActive then
@@ -285,20 +361,166 @@ end
 -------------------------------------------------------------------------------
 --  Layout
 -------------------------------------------------------------------------------
-local function Header(key, label)
+-- An item on the cursor, dropped on a section title: it lives there from now on.
+local function DropOnSection(key)
+    local kind, itemID = GetCursorInfo()
+    if kind ~= "item" or not itemID then return false end
+    ClearCursor() -- back where it was; only the section changes
+    if SECTION_INDEX[key] then SetSection(itemID, key) end
+    return true
+end
+
+local function HeaderColor(h)
+    if h:IsMouseOver() then
+        h.text:SetTextColor(1, 1, 1)
+    elseif ns.db.bagCollapsed[h.key] then
+        h.text:SetTextColor(0.6, 0.6, 0.6)
+    else
+        h.text:SetTextColor(NORMAL_FONT_COLOR:GetRGB())
+    end
+end
+
+-- Section title: click to collapse / expand, or drop an item on it.
+local function Header(key)
     local h = headers[key]
     if not h then
-        h = content:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        h:SetJustifyH("LEFT")
-        h:SetText(label)
+        h = CreateFrame("Button", nil, content)
+        h.key = key
+        h:SetHeight(HEADER_H)
+        h.text = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        h.text:SetPoint("LEFT")
+        h:SetScript("OnClick", function()
+            if DropOnSection(key) then return end
+            ns.db.bagCollapsed[key] = (not ns.db.bagCollapsed[key]) or nil
+            Refresh()
+        end)
+        h:SetScript("OnReceiveDrag", function() DropOnSection(key) end)
+        h:SetScript("OnEnter", HeaderColor)
+        h:SetScript("OnLeave", HeaderColor)
         headers[key] = h
     end
     return h
 end
 
+local function Matches(e)
+    if query == "" then return true end
+    if not e.info then return false end
+    if ItemName(e.info):lower():find(query, 1, true) then return true end
+    local label = SECTION_LABEL[e.section or Classify(e.bag, e.slot, e.info)]
+    return label ~= nil and label:lower():find(query, 1, true) ~= nil
+end
+
+-- Stacks of the same item become one button showing the total (gear never).
+local function Merge(items)
+    if not ns.db.bagStack then return items end
+    local out, first = {}, {}
+    for _, it in ipairs(items) do
+        local into = it.itemID and it.classID ~= CLS_WEAPON and it.classID ~= CLS_ARMOR and first[it.itemID]
+        if into then
+            into.total = into.total + it.count
+        else
+            it.total = it.count
+            out[#out + 1] = it
+            if it.itemID then first[it.itemID] = it end
+        end
+    end
+    return out
+end
+
+-- The keyring reports every slot it could have; show up to the row after the
+-- last key, like Blizzard's keyring.
+local function KeySlots()
+    local total = C_Container.GetContainerNumSlots(KEYRING) or 0
+    if GetKeyRingSize then return math.min(GetKeyRingSize() or total, total) end
+    local last = 0
+    for slot = total, 1, -1 do
+        if C_Container.GetContainerItemInfo(KEYRING, slot) then last = slot break end
+    end
+    return math.min(last - last % 4 + 4, total)
+end
+
+-------------------------------------------------------------------------------
+--  Organising. While Alt is held a plain button covers each item, so the
+--  click reaches us instead of using the item:
+--    Alt-click        pin / unpin
+--    Alt-right-click  menu: pin, junk, move to a section, back to automatic
+-------------------------------------------------------------------------------
+local function ItemMenu(bag, slot, info)
+    local id = info.itemID
+    local section = Classify(bag, slot, info)
+    local notJunk = (info.quality == POOR) and "other" or nil
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then -- no menus: just toggle junk
+        if section == "junk" then SetSection(id, notJunk) else SetSection(id, "junk") end
+        return
+    end
+    MenuUtil.CreateContextMenu(win, function(_, root)
+        root:CreateTitle(ItemName(info))
+        root:CreateButton(section == "pinned" and "Unpin" or "Pin to the top", function()
+            if section == "pinned" then SetSection(id, nil) else SetSection(id, "pinned") end
+        end)
+        root:CreateButton(section == "junk" and "Not junk" or "Mark as junk", function()
+            if section == "junk" then SetSection(id, notJunk) else SetSection(id, "junk") end
+        end)
+        local move = root:CreateButton("Move to section")
+        for _, s in ipairs(SECTIONS) do
+            if s.key ~= "pinned" and s.key ~= "junk" then
+                move:CreateButton(s.label, function() SetSection(id, s.key) end)
+            end
+        end
+        root:CreateButton("Automatic section", function() SetSection(id, nil) end)
+    end)
+end
+
+local function Overlay(key)
+    local o = overlays[key]
+    if o then return o end
+    o = CreateFrame("Button", nil, content)
+    o:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    o:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    o:SetScript("OnClick", function(self, button)
+        local info = C_Container.GetContainerItemInfo(self.bag, self.slot)
+        if not (info and info.itemID) then return end
+        if button == "RightButton" then
+            ItemMenu(self.bag, self.slot, info)
+        elseif ns.db.bagPins[info.itemID] then
+            SetSection(info.itemID, nil)
+        else
+            SetSection(info.itemID, "pinned")
+        end
+    end)
+    o:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetBagItem(self.bag, self.slot)
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("Alt-click: pin or unpin", 0.56, 0.74, 0.35)
+        GameTooltip:AddLine("Alt-right-click: junk, move to a section", 0.56, 0.74, 0.35)
+        GameTooltip:Show()
+    end)
+    o:SetScript("OnLeave", GameTooltip_Hide)
+    overlays[key] = o
+    return o
+end
+
+local function UpdateOverlays()
+    for _, o in pairs(overlays) do o:Hide() end
+    if not (IsAltKeyDown() and win and win:IsShown()) then return end
+    for _, e in ipairs(shown) do
+        local key = e.bag * 1000 + e.slot
+        local btn = buttons[key]
+        if e.info and e.bag >= BACKPACK and btn then
+            local o, holder = Overlay(key), btn:GetParent()
+            o.bag, o.slot = e.bag, e.slot
+            o:SetAllPoints(holder)
+            o:SetFrameLevel(holder:GetFrameLevel() + 6)
+            o:Show()
+        end
+    end
+end
+
 local stats = {}
 local function RefreshInner()
     wipe(stats)
+    wipe(shown)
     if InCombatLockdown() then pendingCombat = true end
 
     for _, b in pairs(buttons) do b:GetParent():Hide() end
@@ -308,11 +530,15 @@ local function RefreshInner()
     local groups = {}
     for _, s in ipairs(SECTIONS) do groups[s.key] = {} end
     local free, freeList = 0, {}
+    local all = {} -- every slot in bag order
+    local junkCount, junkValue = 0, 0
     for bag = BACKPACK, LAST_BAG do
         local n = C_Container.GetContainerNumSlots(bag) or 0
         local _, bagFamily = C_Container.GetContainerNumFreeSlots(bag)
         for slot = 1, n do
             local info = C_Container.GetContainerItemInfo(bag, slot)
+            local entry = { bag = bag, slot = slot, info = info }
+            all[#all + 1] = entry
             if info then
                 local section, classID, subID = Classify(bag, slot, info)
                 if not classID then
@@ -320,10 +546,15 @@ local function RefreshInner()
                     _, _, _, _, _, classID, subID = C_Item.GetItemInfoInstant(info.itemID or info.itemLink)
                 end
                 table.insert(groups[section], {
-                    bag = bag, slot = slot, info = info, key = bag * 1000 + slot,
+                    bag = bag, slot = slot, info = info, key = bag * 1000 + slot, section = section,
                     quality = info.quality, itemID = info.itemID, count = info.stackCount or 1,
                     classID = classID, subID = subID,
                 })
+                entry.section = section
+                if section == "junk" and merchantOpen then
+                    local value = SellValue(info)
+                    if value > 0 then junkCount, junkValue = junkCount + 1, junkValue + value end
+                end
             elseif bagFamily == 0 then -- empty slot in a normal (non-ammo/soul) bag
                 free = free + 1
                 freeList[#freeList + 1] = { bag = bag, slot = slot }
@@ -333,82 +564,93 @@ local function RefreshInner()
 
     local y, width = 0, COLUMNS * (SIZE + GAP) - GAP
     local short = false
+    local lastGap = 0 -- space left under the last thing placed
+
+    local function PlaceGrid(entries)
+        for i, e in ipairs(entries) do
+            local btn = GetButton(e.bag, e.slot)
+            if btn then
+                local col, row = (i - 1) % COLUMNS, math.floor((i - 1) / COLUMNS)
+                local holder = btn:GetParent()
+                holder:ClearAllPoints()
+                holder:SetPoint("TOPLEFT", content, "TOPLEFT", col * (SIZE + GAP), -(y + row * (SIZE + GAP)))
+                holder:SetAlpha(Matches(e) and 1 or 0.2)
+                holder:Show()
+                PaintButton(btn, e.bag, e.slot, e.info, e.total)
+                shown[#shown + 1] = e
+            else
+                short = true
+            end
+        end
+        y = y + math.ceil(#entries / COLUMNS) * (SIZE + GAP) - GAP + SECTION_GAP
+        lastGap = SECTION_GAP
+    end
+    -- returns true when the section is open
+    local function PlaceHeader(key, count)
+        local h = Header(key)
+        local collapsed = ns.db.bagCollapsed[key]
+        h.text:SetText(collapsed and ("%s (%d)"):format(SECTION_LABEL[key], count) or SECTION_LABEL[key])
+        h:ClearAllPoints()
+        h:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
+        h:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -y)
+        h:Show()
+        HeaderColor(h)
+        y = y + HEADER_H
+        lastGap = 0
+        return not collapsed
+    end
 
     if ns.db.bagView ~= "sections" then
         -- 2a. bag view: every slot where it really is, so you can arrange freely
-        local i = 0
-        for bag = BACKPACK, LAST_BAG do
-            for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
-                i = i + 1
-                local btn = GetButton(bag, slot)
-                if btn then
-                    local col, row = (i - 1) % COLUMNS, math.floor((i - 1) / COLUMNS)
-                    local holder = btn:GetParent()
-                    holder:ClearAllPoints()
-                    holder:SetPoint("TOPLEFT", content, "TOPLEFT", col * (SIZE + GAP), -(row * (SIZE + GAP)))
-                    holder:Show()
-                    PaintButton(btn, bag, slot, C_Container.GetContainerItemInfo(bag, slot))
-                else
-                    short = true
-                end
-            end
-        end
-        y = math.max(1, math.ceil(i / COLUMNS)) * (SIZE + GAP) - GAP
-        win.FreeText:SetFormattedText("%d free", free)
+        PlaceGrid(all)
     else
         -- 2b. sections view: each section ends with one empty slot (a drop
         -- target right there), and every other empty slot is listed at the
         -- bottom under Free.
         local nextFree = 1
-        local function PlaceGrid(entries)
-            for i, e in ipairs(entries) do
-                local btn = GetButton(e.bag, e.slot)
-                if btn then
-                    local col, row = (i - 1) % COLUMNS, math.floor((i - 1) / COLUMNS)
-                    local holder = btn:GetParent()
-                    holder:ClearAllPoints()
-                    holder:SetPoint("TOPLEFT", content, "TOPLEFT", col * (SIZE + GAP), -(y + row * (SIZE + GAP)))
-                    holder:Show()
-                    PaintButton(btn, e.bag, e.slot, e.info)
-                else
-                    short = true
-                end
-            end
-            y = y + math.ceil(#entries / COLUMNS) * (SIZE + GAP) - GAP + SECTION_GAP
-        end
-        local function PlaceHeader(key, label)
-            local h = Header(key, label)
-            h:ClearAllPoints()
-            h:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
-            h:Show()
-            y = y + HEADER_H
-        end
-
         for _, s in ipairs(SECTIONS) do
             local items = groups[s.key]
             if #items > 0 then
                 table.sort(items, SortItems)
                 local entries = {}
-                for _, it in ipairs(items) do entries[#entries + 1] = it end
-                if freeList[nextFree] then
-                    entries[#entries + 1] = freeList[nextFree] -- info = nil -> empty
-                    nextFree = nextFree + 1
+                for _, it in ipairs(Merge(items)) do entries[#entries + 1] = it end
+                if PlaceHeader(s.key, #entries) then
+                    if freeList[nextFree] then
+                        entries[#entries + 1] = freeList[nextFree] -- info = nil -> empty
+                        nextFree = nextFree + 1
+                    end
+                    PlaceGrid(entries)
                 end
-                PlaceHeader(s.key, s.label)
-                PlaceGrid(entries)
             end
         end
 
         -- 3. every remaining empty slot
         local rest = {}
         for i = nextFree, #freeList do rest[#rest + 1] = freeList[i] end
-        if #rest > 0 then
-            PlaceHeader("free", "Free")
+        if #rest > 0 and PlaceHeader("free", #rest) then
             PlaceGrid(rest)
         end
-        win.FreeText:SetFormattedText("%d free", free)
-        y = math.max(y - SECTION_GAP, SIZE)
-    end -- sections view
+    end
+
+    -- 4. the keyring, when its button is on (both views)
+    if KEYRING and ns.db.bagKeys then
+        local keys = {}
+        for slot = 1, KeySlots() do
+            keys[#keys + 1] = { bag = KEYRING, slot = slot, section = "keys",
+                info = C_Container.GetContainerItemInfo(KEYRING, slot) }
+        end
+        if #keys > 0 and PlaceHeader("keys", #keys) then
+            PlaceGrid(keys)
+        end
+    end
+
+    y = math.max(y - lastGap, SIZE)
+    win.FreeText:SetFormattedText("%d free", free)
+    if win.SellJunk then
+        win.SellJunk.count, win.SellJunk.value = junkCount, junkValue
+        win.SellJunk:SetShown(merchantOpen and junkCount > 0)
+    end
+    UpdateOverlays()
 
     if short then pendingCombat = true end
 
@@ -427,7 +669,7 @@ local function RefreshInner()
 end
 
 local lastErr
-local function Refresh()
+function Refresh()
     if not (win and win:IsShown()) then return end
     local ok, err = pcall(RefreshInner)
     if ok then
@@ -447,6 +689,45 @@ function ns.BagStats()
         content and content:GetWidth() or 0, content and content:GetHeight() or 0,
         w and w:GetFrameLevel() or 0, content and content:GetFrameLevel() or 0,
         table.concat(stats, " "), tostring(ns.db.bagError))
+end
+
+-------------------------------------------------------------------------------
+--  Sell junk: grey items and anything marked as junk, one at a time while the
+--  merchant stays open. The merchant's buyback tab is the undo.
+-------------------------------------------------------------------------------
+local selling
+local function SellJunk()
+    if selling or InCombatLockdown() or not merchantOpen then return end
+    local list = {}
+    for bag = BACKPACK, LAST_BAG do
+        for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+            local info = C_Container.GetContainerItemInfo(bag, slot)
+            if info and not info.isLocked and Classify(bag, slot, info) == "junk" then
+                local value = SellValue(info)
+                if value > 0 then
+                    list[#list + 1] = { bag = bag, slot = slot, itemID = info.itemID, value = value }
+                end
+            end
+        end
+    end
+    local i, sold, earned = 0, 0, 0
+    selling = C_Timer.NewTicker(0.1, function(ticker)
+        i = i + 1
+        local e = list[i]
+        if not e or not merchantOpen or InCombatLockdown() or GetCursorInfo() then
+            ticker:Cancel()
+            selling = nil
+            if sold > 0 then
+                ns.Print("Sold %d junk item%s for %s.", sold, sold == 1 and "" or "s", GetMoneyString(earned, true))
+            end
+            return
+        end
+        local info = C_Container.GetContainerItemInfo(e.bag, e.slot)
+        if info and info.itemID == e.itemID and not info.isLocked then
+            C_Container.UseContainerItem(e.bag, e.slot)
+            sold, earned = sold + 1, earned + e.value
+        end
+    end)
 end
 
 -------------------------------------------------------------------------------
@@ -531,7 +812,8 @@ local function Build()
     sort:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Sort by category")
-        GameTooltip:AddLine("Moves items into Equipment, Consumables, Quest, Gathering, Reagents, Other, Junk order. Click again to cancel.", 1, 1, 1, true)
+        GameTooltip:AddLine("Moves items into Pinned, Equipment, Consumables, Quest, Gathering, Reagents, Other, Junk order. Click again to cancel.", 1, 1, 1, true)
+        GameTooltip:AddLine("Hold Alt and click an item to pin it; Alt-right-click to mark it as junk or move it to a section.", 0.56, 0.74, 0.35, true)
         GameTooltip:Show()
     end)
     sort:SetScript("OnLeave", GameTooltip_Hide)
@@ -549,13 +831,76 @@ local function Build()
     end)
     Label()
 
+    -- keyring (clients that have one): its keys as a section at the bottom
+    local leftmost = view
+    if KEYRING then
+        local key = CreateFrame("Button", nil, win)
+        key:SetSize(22, 22)
+        key:SetPoint("RIGHT", view, "LEFT", -6, 0)
+        key:SetFrameLevel(content:GetFrameLevel() + 5)
+        key:SetNormalTexture("Interface\\Icons\\INV_Misc_Key_04")
+        key:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        key:SetScript("OnClick", function()
+            ns.db.bagKeys = not ns.db.bagKeys
+            Refresh()
+        end)
+        key:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(ns.db.bagKeys and "Hide keyring" or "Show keyring")
+            GameTooltip:Show()
+        end)
+        key:SetScript("OnLeave", GameTooltip_Hide)
+        leftmost = key
+    end
+
+    -- search: items that don't match fade (a section name matches its items)
+    local ok, search = pcall(CreateFrame, "EditBox", nil, win, "SearchBoxTemplate")
+    if ok and search then
+        search:SetSize(120, 20)
+        search:SetPoint("RIGHT", leftmost, "LEFT", -8, 0)
+        search:SetFrameLevel(content:GetFrameLevel() + 5)
+        search:SetAutoFocus(false)
+        search:HookScript("OnTextChanged", function(self)
+            local text = strtrim(self:GetText() or ""):lower()
+            if text ~= query then
+                query = text
+                Refresh()
+            end
+        end)
+        win.Search = search
+    end
+
     win.FreeText = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     win.FreeText:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", 16, 10)
     win.Money = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     win.Money:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -16, 10)
 
+    -- at a merchant, while there is junk worth something
+    local sell = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
+    sell:SetSize(90, 20)
+    sell:SetPoint("BOTTOM", win, "BOTTOM", 0, 6)
+    sell:SetFrameLevel(content:GetFrameLevel() + 5)
+    sell:SetText("Sell junk")
+    sell:Hide()
+    sell:SetScript("OnClick", SellJunk)
+    sell:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Sell junk")
+        GameTooltip:AddLine(("%d item%s for %s"):format(self.count or 0, self.count == 1 and "" or "s",
+            GetMoneyString(self.value or 0, true)), 1, 1, 1)
+        GameTooltip:AddLine("Grey items and anything you marked as junk. The merchant's buyback tab gets them back.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    sell:SetScript("OnLeave", GameTooltip_Hide)
+    win.SellJunk = sell
+
     -- closing ours closes Blizzard's too, so the open state stays in sync
     win:SetScript("OnHide", function()
+        if win.Search then
+            win.Search:SetText("")
+            win.Search:ClearFocus()
+        end
+        for _, o in pairs(overlays) do o:Hide() end
         if BlizzardBagOpen() then CloseAllBags() end
     end)
     win:SetScript("OnShow", function()
@@ -603,6 +948,12 @@ local function Prewarm()
             if b then b:GetParent():Hide() end
         end
     end
+    if KEYRING and ns.db.bagKeys then
+        for slot = 1, C_Container.GetContainerNumSlots(KEYRING) or 0 do
+            local b = GetButton(KEYRING, slot)
+            if b then b:GetParent():Hide() end
+        end
+    end
 end
 
 -------------------------------------------------------------------------------
@@ -618,6 +969,12 @@ ev:SetScript("OnEvent", function(_, event)
         end
         return
     end
+    if event == "MODIFIER_STATE_CHANGED" then
+        if win and win:IsShown() then UpdateOverlays() end
+        return
+    end
+    if event == "MERCHANT_SHOW" then merchantOpen = true end
+    if event == "MERCHANT_CLOSED" then merchantOpen = false end
     if event == "BAG_UPDATE_DELAYED" then Prewarm() end
     Refresh()
 end)
@@ -695,6 +1052,10 @@ end
 function ns.RefreshBags()
     BuildBagArrow()
     ApplyBagBar()
+    -- pins start with the Hearthstone; sections chosen per item; collapsed sections
+    if type(ns.db.bagPins) ~= "table" then ns.db.bagPins = { [HEARTHSTONE] = true } end
+    if type(ns.db.bagAssign) ~= "table" then ns.db.bagAssign = {} end
+    if type(ns.db.bagCollapsed) ~= "table" then ns.db.bagCollapsed = {} end
     if not ns.db.combinedBags then return end
     -- another bag addon is running: leave the bags to it
     if C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("EllesmereUIBags") then return end
@@ -721,6 +1082,10 @@ function ns.RefreshBags()
     ev:RegisterEvent("UNIT_QUEST_LOG_CHANGED")
     ev:RegisterEvent("PLAYER_MONEY")
     ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+    ev:RegisterEvent("MERCHANT_SHOW")
+    ev:RegisterEvent("MERCHANT_CLOSED")
+    ev:RegisterEvent("MODIFIER_STATE_CHANGED")
+    Refresh() -- an option changed while the window is open
 end
 
 ns.OnLogin(ns.RefreshBags)
