@@ -12,7 +12,7 @@
 --     being tried out there are thirteen of them, lettered so they can be
 --     told apart (/ibui mana). T, the tide, is the one that is on:
 --
---       T  tide under the mana bar           water whose level is your regen
+--       T  tide in the mana bar              the bar is water; its level is your regen
 --                                            (see "Tide" below)
 --       A  strip under the mana bar          two-tone bar
 --       B  bar under the cast bar            two-tone bar + five second spark
@@ -325,13 +325,15 @@ local function CastBar()
 end
 
 -------------------------------------------------------------------------------
---  Tide (display T): water in a shallow channel under the mana bar, drawn
---  with the mana bar's own texture and color.
+--  Tide (display T): the mana bar itself becomes water.
 --
---    * the water LEVEL is your regen right now, measured against YOUR OWN
---      range: the channel is full at the highest regen this character has
---      had out of combat, half full at your lowest (what you keep while
---      casting), and a third full, lying flat and still, with no regen.
+--  How far the bar is filled still shows how much mana you have. How HIGH the
+--  water stands inside it shows how much is coming back:
+--
+--    * measured against YOUR OWN range: the bar is brim full at the highest
+--      regen this character has had out of combat, half its height at your
+--      lowest (what you keep while casting), and a third, lying flat and
+--      still, with no regen.
 --    * casting drops the level; the water sinks to it over a second or two,
 --      and a faint tide mark stays at your full regen until the five seconds
 --      are over. Then it rises again.
@@ -339,19 +341,26 @@ end
 --      a gentle roll in from the left, one long slow swell crosses it, and
 --      small waves come and go at random.
 --
+--  The water IS the bar's own fill: nothing is drawn in place of it. What is
+--  drawn is the air above the water (a dark cover hanging from the top of the
+--  bar down to the surface) and the surface line, both cut to the bar's fill
+--  by a mask, on a layer under the mana text and the five second spark. So
+--  nothing reads mana, and the game keeps drawing its own bar.
+--
 --  The surface is a row of soft, well damped springs (each column is pulled
 --  toward the level and tugs its neighbours), so it rises, falls and settles
 --  like water instead of jumping like a graph.
 -------------------------------------------------------------------------------
-local TIDE_H = 12
+local TIDE_H = 12                       -- height of the separate channel (fallback only)
 local TIDE_STEP = 1 / 60                -- the springs run at a fixed rate
 -- soft springs, well damped: the water rises and falls over a second or two
 -- and a ripple is a gentle roll, not a splash
 local TENSION, DAMPING, SPREAD = 0.0015, 0.075, 0.25
-local TIDE_FILL = 0.94                  -- the water never quite touches the top
+local AIR = 0.78                        -- how dark the part of the bar above the water is
+local WHITE = "Interface\\BUTTONS\\WHITE8X8"
 
--- What the mana bar itself is drawn with, so the water is the same stuff:
--- file (or file id), its texture coordinates, and its color.
+-- What the mana bar itself is drawn with (fallback channel only), so the
+-- water is the same stuff: file (or file id), texture coordinates, color.
 local function ManaBarLook()
     local bar = ManaBar()
     local fill = bar and bar.GetStatusBarTexture and bar:GetStatusBarTexture()
@@ -373,36 +382,92 @@ local function ManaBarLook()
     return look
 end
 
+-- Builds the tide. In the mana bar when the client can mask textures (the
+-- normal case): everything is a texture of the bar itself, on a layer above
+-- its fill and below its text and the five second spark, cut to the fill by a
+-- mask. Otherwise a separate channel under the bar.
+local function TideBuild()
+    local bar = ManaBar()
+    if not bar then return end
+    local fill = bar.GetStatusBarTexture and bar:GetStatusBarTexture()
+    local f = CreateFrame("Frame", nil, bar)
+    f.cols, f.lines, f.y, f.v, f.top = {}, {}, {}, {}, {}
+    f.acc, f.time, f.lastFlash = 0, 0, 0
+
+    if fill and bar.CreateMaskTexture then
+        f.inBar, f.host = true, bar
+        f:SetAllPoints(bar)
+        -- the mask is exactly the bar's fill: nothing of ours shows past the end of your mana
+        f.mask = bar:CreateMaskTexture()
+        f.mask:SetTexture(WHITE, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        f.mask:SetAllPoints(fill)
+    else
+        f.host = f
+        f:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -1)
+        f:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT", 0, -1)
+        f:SetHeight(TIDE_H)
+        f:SetFrameLevel(bar:GetFrameLevel() + 3)
+        if f.SetClipsChildren then f:SetClipsChildren(true) end
+        local bg = f:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints(f)
+        bg:SetColorTexture(0, 0, 0, 0.45)
+    end
+
+    f.mark = f.host:CreateTexture(nil, "ARTWORK", nil, 7)
+    f.mark:SetColorTexture(1, 1, 1, 1)
+    f.mark:SetHeight(1)
+    f.mark:Hide()
+    if f.mask then f.mark:AddMaskTexture(f.mask) end
+
+    -- Our pieces live on the mana bar, not on this frame, so hiding the frame
+    -- doesn't hide them: this does (display switched off, or the bar isn't mana).
+    f.Conceal = function(self)
+        self.concealed = true
+        for _, col in ipairs(self.cols) do col:Hide() end
+        for _, line in ipairs(self.lines) do line:Hide() end
+        self.mark:Hide()
+    end
+    return f
+end
+
 local function TideLayout(f, n, w)
     f.n = n
     local cw = w / n
-    local look = ManaBarLook()
+    local look = (not f.inBar) and ManaBarLook()
     for i = 1, n do
         local col = f.cols[i]
         if not col then
-            col = f:CreateTexture(nil, "ARTWORK", nil, 1)
+            col = f.host:CreateTexture(nil, "ARTWORK", nil, 6)
+            if f.mask then col:AddMaskTexture(f.mask) end
             f.cols[i] = col
             f.y[i], f.v[i] = f.y[i] or 0, 0
         end
-        -- each column is its own slice of the mana bar's texture, left to right
-        col:SetTexture(look.file)
-        local span = look.r - look.l
-        col:SetTexCoord(look.l + span * (i - 1) / n, look.l + span * i / n, look.t, look.b)
-        col:SetVertexColor(look.cr, look.cg, look.cb, 1)
         col:ClearAllPoints()
-        col:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", (i - 1) * cw, 0)
+        if f.inBar then
+            -- the darkened part of the bar above the water hangs down from the top
+            col:SetColorTexture(0, 0, 0, AIR)
+            col:SetPoint("TOPLEFT", f, "TOPLEFT", (i - 1) * cw, 0)
+        else
+            -- each column is its own slice of the mana bar's texture, left to right
+            col:SetTexture(look.file)
+            local span = look.r - look.l
+            col:SetTexCoord(look.l + span * (i - 1) / n, look.l + span * i / n, look.t, look.b)
+            col:SetVertexColor(look.cr, look.cg, look.cb, 1)
+            col:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", (i - 1) * cw, 0)
+        end
         col:SetWidth(cw + 0.05) -- a hair of overlap: no seams between columns
     end
     for i = n + 1, #f.cols do f.cols[i]:Hide() end
     -- the surface: one line segment for every two columns
     f.segs = math.floor((n - 1) / 2)
     for s = 1, #f.lines do f.lines[s]:Hide() end
-    if f.CreateLine then
+    if f.host.CreateLine then
         for s = 1, f.segs do
             if not f.lines[s] then
-                local line = f:CreateLine(nil, "OVERLAY")
+                local line = f.host:CreateLine(nil, "ARTWORK", nil, 7)
                 line:SetColorTexture(1, 1, 1, 1)
                 line:SetThickness(1.2)
+                if f.mask and line.AddMaskTexture then line:AddMaskTexture(f.mask) end
                 f.lines[s] = line
             end
         end
@@ -413,11 +478,13 @@ end
 local function TideUpdate(f, elapsed)
     local w, h = f:GetWidth(), f:GetHeight()
     if not w or w < 6 then return end
+    f.concealed = false
     local n = math.max(3, math.min(200, math.floor(w))) -- one column per unit of width: smooth
     if n ~= f.n then TideLayout(f, n, w) end
     local cw = w / n
     local y, v, top = f.y, f.v, f.top
-    local level = h * TIDE_FILL * S.own
+    -- in the bar the water reaches the very top at your highest regen
+    local level = h * (f.inBar and 1 or 0.94) * S.own
     local calm = S.own <= STILL + 0.001 -- no regen: flat, still water
 
     -- a regen tick: a gentle roll in from the left
@@ -450,7 +517,7 @@ local function TideUpdate(f, elapsed)
         end
     end
 
-    -- one long, slow swell across the whole channel (not a row of waves)
+    -- one long, slow swell across the whole bar (not a row of waves)
     f.time = f.time + (elapsed or 0) * (0.5 + 1.2 * S.own)
     local swell = calm and 0 or (0.25 + 0.45 * S.own)
     local k = 2 * math.pi * 1.25 / n
@@ -458,10 +525,11 @@ local function TideUpdate(f, elapsed)
         local yy = math.max(0, math.min(h, y[i] + swell * math.sin(i * k - f.time)))
         top[i] = yy
         local col = f.cols[i]
-        if yy < 0.3 then
+        local size = f.inBar and (h - yy) or yy -- in the bar we draw the air, not the water
+        if size < 0.3 then
             col:Hide()
         else
-            col:SetHeight(yy)
+            col:SetHeight(size)
             col:Show()
         end
     end
@@ -471,7 +539,8 @@ local function TideUpdate(f, elapsed)
         local line = f.lines[s]
         if line then
             local a, b = 2 * s - 1, 2 * s + 1
-            if top[a] < 0.3 and top[b] < 0.3 then
+            local flat = f.inBar and (top[a] > h - 0.3 and top[b] > h - 0.3) or (top[a] < 0.3 and top[b] < 0.3)
+            if flat then -- brim full (or dry): no surface to trace
                 line:Hide()
             else
                 line:SetStartPoint("BOTTOMLEFT", f, (a - 0.5) * cw, top[a])
@@ -484,7 +553,7 @@ local function TideUpdate(f, elapsed)
     f.tinted = tint
 
     -- tide mark: where the water stands at your full regen
-    local full = h * TIDE_FILL * S.ownFull
+    local full = math.min(h - 1, h * (f.inBar and 1 or 0.94) * S.ownFull)
     local marked = S.inFive and full > level + 1.5
     f.mark:SetShown(marked)
     if marked then
@@ -500,26 +569,7 @@ end
 --  on doesn't exist); update(frame) redraws it from S.
 -------------------------------------------------------------------------------
 local DISPLAYS = {
-    { key = "t", name = "tide under the mana bar", update = TideUpdate, build = function()
-        local bar = ManaBar()
-        if not bar then return end
-        local f = CreateFrame("Frame", nil, bar)
-        f:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -1)
-        f:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT", 0, -1)
-        f:SetHeight(TIDE_H)
-        f:SetFrameLevel(bar:GetFrameLevel() + 3)
-        if f.SetClipsChildren then f:SetClipsChildren(true) end
-        local bg = f:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints(f)
-        bg:SetColorTexture(0, 0, 0, 0.45)
-        f.mark = f:CreateTexture(nil, "ARTWORK", nil, 3)
-        f.mark:SetColorTexture(1, 1, 1, 1)
-        f.mark:SetHeight(1)
-        f.mark:Hide()
-        f.cols, f.lines, f.y, f.v, f.top = {}, {}, {}, {}, {}
-        f.acc, f.time, f.lastFlash = 0, 0, 0
-        return f
-    end },
+    { key = "t", name = "tide in the mana bar", update = TideUpdate, build = TideBuild },
 
     { key = "a", name = "strip under the mana bar", update = GaugeUpdate, build = function()
         local bar = ManaBar()
@@ -860,6 +910,7 @@ local function ApplyDisplays()
         end
         if d.frame then
             d.frame:SetShown(want and true or false)
+            if not want and d.frame.Conceal then d.frame:Conceal() end
             Label(d)
             any = any or want
         end
@@ -874,6 +925,7 @@ engine:SetScript("OnUpdate", function(_, elapsed)
         local f = d.frame
         if f and f:IsShown() then
             f:SetAlpha(visible and 1 or 0)
+            if not visible and f.Conceal and not f.concealed then f:Conceal() end
             if visible then
                 local ok, err = pcall(d.update, f, elapsed)
                 if not ok and not d.failed then
