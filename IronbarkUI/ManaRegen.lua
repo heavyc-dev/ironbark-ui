@@ -342,10 +342,16 @@ end
 --      small waves come and go at random.
 --
 --  The water IS the bar's own fill: nothing is drawn in place of it. What is
---  drawn is the air above the water (a dark cover hanging from the top of the
---  bar down to the surface) and the surface line, both cut to the bar's fill
---  by a mask, on a layer under the mana text and the five second spark. So
---  nothing reads mana, and the game keeps drawing its own bar.
+--  drawn is the air above the water (a dim navy cover hanging from the top of
+--  the bar down to the surface) and the waterline (a bright line with a soft
+--  glow), both cut to the bar's fill by a mask, on a layer under the mana
+--  text and the five second spark. So nothing reads mana, and the game keeps
+--  drawing its own bar.
+--
+--  So the level can be read at any mana: a faint copy of the waterline runs
+--  across the whole bar, empty part included, and a slim gauge just past the
+--  bar's right end repeats it. The waterline is grey with no regen, moonlight
+--  while mana comes back, gold when regen is far above normal.
 --
 --  The surface is a row of soft, well damped springs (each column is pulled
 --  toward the level and tugs its neighbours), so it rises, falls and settles
@@ -356,7 +362,8 @@ local TIDE_STEP = 1 / 60                -- the springs run at a fixed rate
 -- soft springs, well damped: the water rises and falls over a second or two
 -- and a ripple is a gentle roll, not a splash
 local TENSION, DAMPING, SPREAD = 0.0015, 0.075, 0.25
-local AIR = 0.78                        -- how dark the part of the bar above the water is
+local AIR = { 0.05, 0.08, 0.17, 0.86 }  -- the part of the bar above the water: dim navy, not black
+local STILL_GREY = { 0.62, 0.65, 0.72 } -- the waterline with no regen
 local WHITE = "Interface\\BUTTONS\\WHITE8X8"
 
 -- What the mana bar itself is drawn with (fallback channel only), so the
@@ -419,12 +426,27 @@ local function TideBuild()
     f.mark:Hide()
     if f.mask then f.mark:AddMaskTexture(f.mask) end
 
+    -- A slim gauge just past the bar's right end repeats the water level, so
+    -- it can be read however little mana (and so however little water) there is.
+    local gaugeBg = f:CreateTexture(nil, "BACKGROUND")
+    gaugeBg:SetColorTexture(0, 0, 0, 0.6)
+    gaugeBg:SetPoint("TOPLEFT", f, "TOPRIGHT", 2, 0)
+    gaugeBg:SetPoint("BOTTOMLEFT", f, "BOTTOMRIGHT", 2, 0)
+    gaugeBg:SetWidth(3)
+    f.gauge = f:CreateTexture(nil, "ARTWORK")
+    f.gauge:SetColorTexture(1, 1, 1, 1)
+    f.gauge:SetPoint("BOTTOMLEFT", gaugeBg, "BOTTOMLEFT")
+    f.gauge:SetWidth(3)
+
+    f.glows, f.ghosts = {}, {}
     -- Our pieces live on the mana bar, not on this frame, so hiding the frame
     -- doesn't hide them: this does (display switched off, or the bar isn't mana).
     f.Conceal = function(self)
         self.concealed = true
         for _, col in ipairs(self.cols) do col:Hide() end
-        for _, line in ipairs(self.lines) do line:Hide() end
+        for _, set in ipairs({ self.lines, self.glows, self.ghosts }) do
+            for _, line in ipairs(set) do line:Hide() end
+        end
         self.mark:Hide()
     end
     return f
@@ -445,7 +467,7 @@ local function TideLayout(f, n, w)
         col:ClearAllPoints()
         if f.inBar then
             -- the darkened part of the bar above the water hangs down from the top
-            col:SetColorTexture(0, 0, 0, AIR)
+            col:SetColorTexture(AIR[1], AIR[2], AIR[3], AIR[4])
             col:SetPoint("TOPLEFT", f, "TOPLEFT", (i - 1) * cw, 0)
         else
             -- each column is its own slice of the mana bar's texture, left to right
@@ -460,16 +482,24 @@ local function TideLayout(f, n, w)
     for i = n + 1, #f.cols do f.cols[i]:Hide() end
     -- the surface: one line segment for every two columns
     f.segs = math.floor((n - 1) / 2)
-    for s = 1, #f.lines do f.lines[s]:Hide() end
+    for _, set in ipairs({ f.lines, f.glows, f.ghosts }) do
+        for s = 1, #set do set[s]:Hide() end
+    end
     if f.host.CreateLine then
+        local function Trace(set, s, sub, thickness, masked, additive)
+            if set[s] then return end
+            local line = f.host:CreateLine(nil, "ARTWORK", nil, sub)
+            line:SetColorTexture(1, 1, 1, 1)
+            line:SetThickness(thickness)
+            if additive and line.SetBlendMode then line:SetBlendMode("ADD") end
+            if masked and f.mask and line.AddMaskTexture then line:AddMaskTexture(f.mask) end
+            set[s] = line
+        end
         for s = 1, f.segs do
-            if not f.lines[s] then
-                local line = f.host:CreateLine(nil, "ARTWORK", nil, 7)
-                line:SetColorTexture(1, 1, 1, 1)
-                line:SetThickness(1.2)
-                if f.mask and line.AddMaskTexture then line:AddMaskTexture(f.mask) end
-                f.lines[s] = line
-            end
+            -- across the whole bar, faint: the level where there is no water to show it
+            if f.inBar then Trace(f.ghosts, s, 5, 1, false) end
+            Trace(f.glows, s, 7, 3.5, true, true) -- a soft light along the surface
+            Trace(f.lines, s, 7, 1.6, true)       -- the waterline itself
         end
     end
     f.tinted = nil
@@ -521,9 +551,11 @@ local function TideUpdate(f, elapsed)
     f.time = f.time + (elapsed or 0) * (0.5 + 1.2 * S.own)
     local swell = calm and 0 or (0.25 + 0.45 * S.own)
     local k = 2 * math.pi * 1.25 / n
+    local sum = 0
     for i = 1, n do
         local yy = math.max(0, math.min(h, y[i] + swell * math.sin(i * k - f.time)))
         top[i] = yy
+        sum = sum + y[i]
         local col = f.cols[i]
         local size = f.inBar and (h - yy) or yy -- in the bar we draw the air, not the water
         if size < 0.3 then
@@ -534,23 +566,46 @@ local function TideUpdate(f, elapsed)
         end
     end
 
-    local tint = S.r + S.g * 2 + S.b * 4
+    -- the surface says the state too: grey and still with no regen, moonlight
+    -- while mana comes back, gold when it is far above normal
+    local r, g, b = S.r, S.g, S.b
+    if calm then r, g, b = STILL_GREY[1], STILL_GREY[2], STILL_GREY[3] end
+    local tint = r + g * 2 + b * 4
+    local recolor = tint ~= f.tinted
+    f.tinted = tint
     for s = 1, f.segs do
-        local line = f.lines[s]
-        if line then
-            local a, b = 2 * s - 1, 2 * s + 1
-            local flat = f.inBar and (top[a] > h - 0.3 and top[b] > h - 0.3) or (top[a] < 0.3 and top[b] < 0.3)
-            if flat then -- brim full (or dry): no surface to trace
-                line:Hide()
-            else
-                line:SetStartPoint("BOTTOMLEFT", f, (a - 0.5) * cw, top[a])
-                line:SetEndPoint("BOTTOMLEFT", f, (b - 0.5) * cw, top[b])
-                if tint ~= f.tinted then line:SetVertexColor(S.r, S.g, S.b, 0.5) end
-                line:Show()
+        local a, c = 2 * s - 1, 2 * s + 1
+        local flat
+        if f.inBar then
+            flat = top[a] > h - 0.3 and top[c] > h - 0.3 -- brim full: the bar looks like itself
+        else
+            flat = top[a] < 0.3 and top[c] < 0.3
+        end
+        local x1, x2 = (a - 0.5) * cw, (c - 0.5) * cw
+        for which = 1, 3 do -- ghost, glow, waterline: the same stretch of surface
+            local line = (which == 1 and f.ghosts[s]) or (which == 2 and f.glows[s]) or (which == 3 and f.lines[s])
+            if line then
+                if flat then
+                    line:Hide()
+                else
+                    line:SetStartPoint("BOTTOMLEFT", f, x1, top[a])
+                    line:SetEndPoint("BOTTOMLEFT", f, x2, top[c])
+                    if recolor then
+                        line:SetVertexColor(r, g, b, (which == 1 and 0.3) or (which == 2 and (calm and 0.12 or 0.3)) or 0.95)
+                    end
+                    line:Show()
+                end
             end
         end
     end
-    f.tinted = tint
+
+    -- the gauge at the bar's end follows the water's average height
+    local stand = math.max(0, math.min(h, sum / n))
+    f.gauge:SetShown(stand >= 0.3)
+    if stand >= 0.3 then
+        f.gauge:SetHeight(stand)
+        f.gauge:SetVertexColor(r, g, b, 0.9)
+    end
 
     -- tide mark: where the water stands at your full regen
     local full = math.min(h - 1, h * (f.inBar and 1 or 0.94) * S.ownFull)

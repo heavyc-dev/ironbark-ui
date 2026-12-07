@@ -9,8 +9,12 @@
   casting, and a third, flat and still, with none. While mana is coming back
   the surface has small random waves. Casting lets it sink, with a tide mark
   left at your full regen for the five seconds; then it rises again. The
-  mana text and the five second spark stay on top. `/ibui mana rescale`
-  forgets the remembered highest. Option under Frames.
+  mana text and the five second spark stay on top. The waterline is a bright
+  line with a soft glow (grey with no regen, moonlight while mana comes back,
+  gold far above normal); a faint copy of it crosses the empty part of the
+  bar and a slim gauge past the bar's end repeats the level, so it reads at
+  any mana. `/ibui mana rescale` forgets the remembered highest. Option under
+  Frames.
 - Mana regen, other displays (still available through `/ibui mana`): twelve
   more lettered ways of showing the same thing. Bars: a strip under the mana bar, under the cast
   bar, a free bar, a gauge beside the player frame, pips, a dial on the
