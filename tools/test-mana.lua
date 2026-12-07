@@ -114,15 +114,17 @@ assert(tide and tide > 0.99, "tide should be full at your highest regen, got " .
 Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-2", 774)
 Tick(1, 0.05)
 tide = tonumber(ns.ManaRegenStats():match("tide=([%d.]+)"))
-assert(tide > 0.1 and tide < 0.2, "tide should be a shallow while casting, got " .. tostring(tide))
+assert(math.abs(tide - 0.5) < 0.01, "tide should be half full at your lowest regen, got " .. tostring(tide))
 Tick(5, 0.05)
 regenBase = 6                           -- lost a buff: half your usual regen
 Tick(1, 0.05)
 tide = tonumber(ns.ManaRegenStats():match("tide=([%d.]+)"))
-assert(tide > 0.3 and tide < 0.7, "tide should sit part way at half your usual regen, got " .. tostring(tide))
+assert(tide > 0.55 and tide < 0.9, "tide should sit part way at half your usual regen, got " .. tostring(tide))
 
 regenBase, regenCasting = 0, 0          -- no regen at all
-Tick(2, 0.05); Check("no regen")
+Tick(2, 0.05)
+tide = tonumber(Check("no regen"):match("tide=([%d.]+)"))
+assert(math.abs(tide - 1 / 3) < 0.01, "tide should be a third full with no regen, got " .. tostring(tide))
 regenBase, regenCasting = 400, 400      -- drinking: boosted, off the scale
 Tick(2, 0.05); Check("boosted")
 powerType = 3                           -- cat form: the bar isn't mana

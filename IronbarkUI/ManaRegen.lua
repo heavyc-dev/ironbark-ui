@@ -164,15 +164,16 @@ local function NotePeak()
     if rate.base > (ns.db.manaPeak[key] or 0) then ns.db.manaPeak[key] = rate.base end
 end
 
--- A rate against your own range (0..1): nothing at no regen, a shallow at
--- your lowest (what you keep while casting), full at your highest.
-local SHALLOW = 0.15
+-- A rate against your own range, as a water level (0..1): still water a third
+-- of the way up with no regen, half way at your lowest regen (what you keep
+-- while casting), full at your highest.
+local STILL, LOWEST = 1 / 3, 0.5
 local function Own(perSecond)
     local hi = Peak()
-    if perSecond <= 0 or hi <= 0 then return 0 end
+    if perSecond <= 0 or hi <= 0 then return STILL end
     local lo = math.min(rate.casting, hi)
     if hi - lo < 0.01 then return 1 end
-    return SHALLOW + (1 - SHALLOW) * math.max(0, math.min(1, (perSecond - lo) / (hi - lo)))
+    return LOWEST + (1 - LOWEST) * math.max(0, math.min(1, (perSecond - lo) / (hi - lo)))
 end
 
 -- how full to draw a rate (0..1), and whether it counts as boosted
@@ -188,7 +189,8 @@ end
 --    base    0..1  your full regen                       (eased)
 --    now     0..1  what you are getting at this moment   (eased)
 --    share   0..1  the same, as the true share of your pool per 5s (eased)
---    own     0..1  the same, against your own lowest and highest regen (eased)
+--    own     0..1  the tide's water level: a third with no regen, half at
+--                  your lowest regen, 1 at your highest
 --    ownFull 0..1  your full regen on that scale
 --    inFive        inside the five second rule
 --    fiveP   0..1  how far through those five seconds
@@ -210,7 +212,7 @@ local function UpdateState(elapsed)
         inFive = (t % 9) < 5
         fiveP = (t % 9) / 5
         share = ((inFive and cast or base) ^ 2) * FULL_SHARE
-        own, ownFull = inFive and cast or base, base
+        own, ownFull = LOWEST + (1 - LOWEST) * (inFive and cast or base), LOWEST + (1 - LOWEST) * base
         if t - lastGain >= 2 then lastGain, S.flash = t, 1 end
     else
         sinceRead = sinceRead + elapsed
@@ -328,13 +330,14 @@ end
 --
 --    * the water LEVEL is your regen right now, measured against YOUR OWN
 --      range: the channel is full at the highest regen this character has
---      had out of combat, and at its lowest (a shallow) at what you keep
---      while casting. No regen at all: no water.
+--      had out of combat, half full at your lowest (what you keep while
+--      casting), and a third full, lying flat and still, with no regen.
 --    * casting drops the level; the water sinks to it over a second or two,
 --      and a faint tide mark stays at your full regen until the five seconds
 --      are over. Then it rises again.
---    * each regen tick is a gentle roll in from the left, and one long slow
---      swell keeps the surface alive.
+--    * while mana is coming back the surface is alive: each regen tick is
+--      a gentle roll in from the left, one long slow swell crosses it, and
+--      small waves come and go at random.
 --
 --  The surface is a row of soft, well damped springs (each column is pulled
 --  toward the level and tugs its neighbours), so it rises, falls and settles
@@ -415,9 +418,10 @@ local function TideUpdate(f, elapsed)
     local cw = w / n
     local y, v, top = f.y, f.v, f.top
     local level = h * TIDE_FILL * S.own
+    local calm = S.own <= STILL + 0.001 -- no regen: flat, still water
 
     -- a regen tick: a gentle roll in from the left
-    if S.flash > f.lastFlash and level > 0 then
+    if S.flash > f.lastFlash and not calm then
         local push = 0.12 + 0.2 * S.own
         for i = 1, math.min(10, n) do v[i] = v[i] + push * (11 - i) / 10 end
     end
@@ -426,6 +430,13 @@ local function TideUpdate(f, elapsed)
     f.acc = math.min(0.1, f.acc + (elapsed or 0))
     while f.acc >= TIDE_STEP do
         f.acc = f.acc - TIDE_STEP
+        -- now and then a small wave rises (or dips) somewhere along the water
+        if not calm and math.random() < 0.05 then
+            local at, push = math.random(1, n), (math.random() - 0.5) * 0.3
+            for i = math.max(1, at - 6), math.min(n, at + 6) do
+                v[i] = v[i] + push * (1 - math.abs(i - at) / 7)
+            end
+        end
         for i = 1, n do
             v[i] = v[i] + TENSION * (level - y[i]) - DAMPING * v[i]
             y[i] = y[i] + v[i]
@@ -441,7 +452,7 @@ local function TideUpdate(f, elapsed)
 
     -- one long, slow swell across the whole channel (not a row of waves)
     f.time = f.time + (elapsed or 0) * (0.5 + 1.2 * S.own)
-    local swell = level > 0.5 and (0.25 + 0.45 * S.own) or 0
+    local swell = calm and 0 or (0.25 + 0.45 * S.own)
     local k = 2 * math.pi * 1.25 / n
     for i = 1, n do
         local yy = math.max(0, math.min(h, y[i] + swell * math.sin(i * k - f.time)))
