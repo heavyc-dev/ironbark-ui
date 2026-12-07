@@ -8,20 +8,19 @@
 --     restarts) a spark that slides left to right across the bar over those
 --     5 seconds.
 --
---  2. Regen flow: how MUCH mana is coming back right now.
---       * soft streaks drift along the filled part of the bar; more of them,
---         faster and brighter the higher the regen
---       * the filled part carries a faint glow with a bright top and bottom
---         edge, in the same steps
---       * each time mana comes back, the newest sliver of the bar flashes,
---         drawn as wide as the mana a tick gives
---     Inside the five second rule the flow drops to the while-casting rate
---     (mana per 5 on gear, talents that keep regen going) instead of
---     stopping; with none of those it goes still. Gold instead of moonlight
---     means regen far above normal (drinking, Innervate).
+--  2. Regen strip: how MUCH mana is coming back right now. A thin bar just
+--     under the mana bar (nothing is drawn over the mana text):
+--       * it fills further the higher your regen
+--       * inside the five second rule it shrinks to the while-casting rate
+--         (mana per 5 on gear, talents that keep regen going) and a small
+--         notch stays where your full regen is; with none of those it empties
+--       * each time mana comes back the strip brightens for a moment, and a
+--         small spark blinks at the end of your mana
+--     Gold instead of moonlight means regen far above normal (drinking,
+--     Innervate).
 --
 --     "How much" is the share of your mana pool that comes back in 5 seconds,
---     so better gear visibly livens the bar.
+--     so better gear visibly fills more of the strip.
 --
 --  Mana is a SECRET value in combat on this client, so nothing here reads
 --  mana. The fill's edge is found by anchoring to the bar's own fill texture;
@@ -38,11 +37,9 @@ local WINDOW = 5
 local SPARK = "Interface\\CastingBar\\UI-CastingBar-Spark"
 local isSecret = issecretvalue or function() return false end
 
-local FULL_SHARE = 0.08   -- 8% of the pool per 5s: the flow is at its liveliest
+local FULL_SHARE = 0.08   -- 8% of the pool per 5s: the strip is full
 local BOOST_SHARE = 0.10  -- beyond this it turns gold
-local TICK_SECONDS = 2    -- a regen tick's worth of mana, for the flash width
 local GOLD = { 1.00, 0.82, 0.30 }
-local MAX_STREAKS = 4
 
 local spark, startTime
 local driver = CreateFrame("Frame")
@@ -132,43 +129,38 @@ local function ReadRates()
     end
 end
 
--- mana per second now, how lively to draw it (0..1), and whether it is boosted
-local function Current()
-    local perSecond = startTime and rate.casting or rate.base
-    if rate.max <= 0 or perSecond <= 0 then return 0, 0, false end
+-- how full to draw a rate (0..1), and whether it counts as boosted
+local function Lively(perSecond)
+    if rate.max <= 0 or perSecond <= 0 then return 0, false end
     local share = perSecond * 5 / rate.max
-    return perSecond, math.min(1, math.sqrt(share / FULL_SHARE)), share >= BOOST_SHARE
+    return math.min(1, math.sqrt(share / FULL_SHARE)), share >= BOOST_SHARE
 end
 
-local fx              -- frame over the bar that drives the flow
-local clip            -- frame sized by the bar's fill; clips what's drawn in it
-local glow, top, bottom, pulse, tickSpark
-local streaks = {}
-local level, phase = 0, 0      -- smoothed liveliness; streak travel
-local pulseAlpha, sinceRead = 0, 1
+-- mana per second now, how full to draw it, and whether it is boosted
+local function Current()
+    local perSecond = startTime and rate.casting or rate.base
+    return perSecond, Lively(perSecond)
+end
+
+local fx                       -- the strip under the mana bar
+local fill, notch, tickSpark
+local level, flash, sinceRead = 0, 0, 1
 local tinted                   -- "moon" / "gold" / "white": what the textures are colored for
 local lastCast, lastGain, lastPulse, gainGap = 0, 0, 0, 0
+local STRIP_H = 3
+local STATUSBAR = "Interface\TargetingFrame\UI-StatusBar"
 
 local function Tint(boosted)
     local name = boosted and "gold" or (ns.db.natureColors and ns.MOONLIGHT and "moon") or "white"
     if name == tinted then return end
     tinted = name
     local c = boosted and GOLD or (name == "moon" and ns.MOONLIGHT) or { 1, 1, 1 }
-    local r, g, b = c[1], c[2], c[3]
-    for _, tex in ipairs({ glow, top, bottom, pulse }) do tex:SetColorTexture(r, g, b, 1) end
-    tickSpark:SetVertexColor(r, g, b)
-    for _, s in ipairs(streaks) do
-        s:SetColorTexture(1, 1, 1, 1)
-        -- a comet: bright leading edge on the right, fading tail behind it
-        if s.SetGradient and CreateColor then
-            s:SetGradient("HORIZONTAL", CreateColor(r, g, b, 0), CreateColor(r, g, b, 1))
-        else
-            s:SetVertexColor(r, g, b)
-        end
-    end
+    fill:SetVertexColor(c[1], c[2], c[3])
+    notch:SetColorTexture(c[1], c[2], c[3], 1)
+    tickSpark:SetVertexColor(c[1], c[2], c[3])
 end
 
-local function FlowUpdate(_, elapsed)
+local function FlowUpdate(self, elapsed)
     local bar = ManaBar()
     sinceRead = sinceRead + elapsed
     if sinceRead >= 0.5 then
@@ -176,102 +168,69 @@ local function FlowUpdate(_, elapsed)
         ReadRates()
     end
     if not ShowingMana() then
-        clip:Hide()
-        tickSpark:Hide()
+        self:SetAlpha(0)
         return
     end
-    clip:Show()
+    self:SetAlpha(1)
 
     local _, want, boosted = Current()
     level = level + (want - level) * math.min(1, elapsed * 4) -- ease, never jump
     Tint(boosted)
 
-    local w, h = bar:GetWidth(), bar:GetHeight()
-    glow:SetAlpha(0.03 + 0.13 * level)
-    local edge = level > 0.01 and (0.12 + 0.45 * level) or 0
-    top:SetAlpha(edge)
-    bottom:SetAlpha(edge)
+    local w = self:GetWidth()
+    fill:SetWidth(math.max(0.01, w * level))
+    fill:SetShown(level > 0.01)
+    -- inside the five second rule: a notch where your full regen would reach
+    local rest = Lively(rate.base)
+    notch:SetShown(startTime ~= nil and rest > level + 0.03)
+    notch:ClearAllPoints()
+    notch:SetPoint("LEFT", self, "LEFT", math.min(w - 1, w * rest), 0)
 
-    -- streaks: 1 to 4 of them, evenly spaced, travelling left to right
-    local count = level > 0.02 and math.min(MAX_STREAKS, 1 + math.floor(level * (MAX_STREAKS - 1) + 0.5)) or 0
-    local sw = w * 0.22
-    phase = (phase + elapsed * (0.12 + 0.5 * level)) % 1
-    for i, s in ipairs(streaks) do
-        if i <= count then
-            local at = (phase + (i - 1) / count) % 1
-            s:SetSize(sw, math.max(1, h - 2))
-            s:ClearAllPoints()
-            s:SetPoint("LEFT", bar, "LEFT", at * (w + sw) - sw, 0)
-            s:SetAlpha(0.10 + 0.28 * level)
-            s:Show()
-        else
-            s:Hide()
-        end
-    end
-
-    -- the flash on the newest sliver of mana fades out on its own
-    if pulseAlpha > 0 then
-        pulseAlpha = math.max(0, pulseAlpha - elapsed * 1.8)
-        pulse:SetAlpha(pulseAlpha)
-        tickSpark:SetAlpha(pulseAlpha)
-        tickSpark:SetSize(10, h * 2)
-        tickSpark:SetShown(pulseAlpha > 0)
-        pulse:SetShown(pulseAlpha > 0)
-    end
+    -- mana just came back: the strip brightens, a spark blinks at the end of the mana
+    if flash > 0 then flash = math.max(0, flash - elapsed * 2) end
+    fill:SetAlpha(0.7 + 0.3 * flash)
+    tickSpark:SetSize(8, bar:GetHeight() * 1.6)
+    tickSpark:SetAlpha(flash * 0.8)
+    tickSpark:SetShown(flash > 0)
 end
 
--- Mana just came back: flash a sliver as wide as one tick's worth of mana,
--- ending at the fill's edge.
 local function Pulse()
-    local bar = ManaBar()
     local perSecond = Current()
-    if not (fx and bar and perSecond > 0 and rate.max > 0) then return end
-    local w = bar:GetWidth()
-    local width = math.max(3, math.min(w * 0.3, w * perSecond * TICK_SECONDS / rate.max))
-    pulse:SetWidth(width)
-    pulseAlpha = 0.45 + 0.45 * level
+    if fx and perSecond > 0 then flash = 1 end
 end
 
 local function BuildFlow()
     local bar = ManaBar()
     if fx or not bar then return fx ~= nil end
     fx = CreateFrame("Frame", nil, bar)
-    fx:SetAllPoints(bar)
-    fx:SetFrameLevel(bar:GetFrameLevel() + 1)
+    fx:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -1)
+    fx:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT", 0, -1)
+    fx:SetHeight(STRIP_H)
+    fx:SetFrameLevel(bar:GetFrameLevel() + 3)
 
-    -- Sized by the bar's own fill texture, so it always ends where the mana
-    -- does without anything here knowing how much mana that is.
-    clip = CreateFrame("Frame", nil, fx)
-    local fill = bar.GetStatusBarTexture and bar:GetStatusBarTexture()
-    clip:SetAllPoints(fill or bar)
-    if clip.SetClipsChildren then clip:SetClipsChildren(true) end
+    local bg = fx:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(fx)
+    bg:SetColorTexture(0, 0, 0, 0.45)
 
-    glow = clip:CreateTexture(nil, "ARTWORK", nil, 1)
-    glow:SetAllPoints(clip)
-    top = clip:CreateTexture(nil, "ARTWORK", nil, 3)
-    top:SetPoint("TOPLEFT", clip, "TOPLEFT")
-    top:SetPoint("TOPRIGHT", clip, "TOPRIGHT")
-    top:SetHeight(1)
-    bottom = clip:CreateTexture(nil, "ARTWORK", nil, 3)
-    bottom:SetPoint("BOTTOMLEFT", clip, "BOTTOMLEFT")
-    bottom:SetPoint("BOTTOMRIGHT", clip, "BOTTOMRIGHT")
-    bottom:SetHeight(1)
-    pulse = clip:CreateTexture(nil, "ARTWORK", nil, 4)
-    pulse:SetPoint("TOPRIGHT", clip, "TOPRIGHT")
-    pulse:SetPoint("BOTTOMRIGHT", clip, "BOTTOMRIGHT")
-    pulse:SetWidth(3)
-    pulse:Hide()
-    for i = 1, MAX_STREAKS do
-        streaks[i] = clip:CreateTexture(nil, "ARTWORK", nil, 2)
-        streaks[i]:Hide()
-    end
-    for _, tex in ipairs({ glow, top, bottom, pulse, unpack(streaks) }) do tex:SetBlendMode("ADD") end
+    fill = fx:CreateTexture(nil, "ARTWORK")
+    fill:SetTexture(STATUSBAR)
+    fill:SetPoint("TOPLEFT", fx, "TOPLEFT")
+    fill:SetPoint("BOTTOMLEFT", fx, "BOTTOMLEFT")
+    fill:SetWidth(0.01)
+    fill:Hide()
 
-    -- the bright point at the fill's edge may stick out past it: not clipped
+    notch = fx:CreateTexture(nil, "OVERLAY")
+    notch:SetSize(1, STRIP_H)
+    notch:SetAlpha(0.6)
+    notch:Hide()
+
+    -- The end of your mana is the right edge of the bar's own fill texture:
+    -- anchoring to it needs no knowledge of how much mana that is.
     tickSpark = fx:CreateTexture(nil, "OVERLAY", nil, 6)
     tickSpark:SetTexture(SPARK)
     tickSpark:SetBlendMode("ADD")
-    tickSpark:SetPoint("CENTER", clip, "RIGHT")
+    local barFill = bar.GetStatusBarTexture and bar:GetStatusBarTexture()
+    tickSpark:SetPoint("CENTER", barFill or bar, "RIGHT")
     tickSpark:Hide()
 
     Tint(false)

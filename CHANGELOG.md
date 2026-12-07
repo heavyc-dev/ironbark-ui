@@ -2,13 +2,11 @@
 
 ## Unreleased
 
-- Mana bar: shows how much mana is coming back. Streaks drift along the
-  filled part (more, faster and brighter with higher regen), the fill glows
-  in the same steps, and each bit of mana that comes back flashes at the
-  bar's edge, as wide as a tick's worth. After a spell it drops to your
-  while-casting regen instead of stopping; gold means far above normal
-  (drinking, Innervate). Option under Frames.
-
+- Mana bar: a thin strip under it shows how much mana is coming back. It
+  fills further the higher your regen and brightens each time mana comes
+  back. After a spell it shrinks to your while-casting regen, with a notch
+  left where your full regen is; gold means far above normal (drinking,
+  Innervate). Option under Frames.
 - Bank: Ironbark's own bank window, built like the bag window: search,
   Sections view, pins, drag to rearrange and the category sort. Its Bank bags
   button shows the game's own bank window for buying slots and swapping bank
