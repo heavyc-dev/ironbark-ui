@@ -301,10 +301,47 @@ local function HookXP()
 end
 
 -------------------------------------------------------------------------------
+--  Everyone else's cast bars - target, focus and enemy nameplates - in the
+--  same spell-type colors as yours, so a heal, a channel or a damage cast
+--  reads the same everywhere. Blizzard's uninterruptible / failed /
+--  interrupted looks are left alone (TintCastBar only touches plain casts and
+--  channels), so the "can I kick this" signal stays.
+-------------------------------------------------------------------------------
+local otherBars = setmetatable({}, { __mode = "k" })
+
+local function HookOtherCastBar(bar)
+    if not bar or otherBars[bar] or not bar.HookScript then return end
+    otherBars[bar] = true
+    bar:HookScript("OnEvent", function(self) pcall(TintCastBar, self) end)
+    if bar.UpdateCastBarTexture then
+        hooksecurefunc(bar, "UpdateCastBarTexture", function(self) pcall(TintCastBar, self) end)
+    end
+end
+
+local function HookPlateCastBar(unit)
+    if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then return end
+    local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
+    local uf = ok and plate and plate.UnitFrame
+    if uf then HookOtherCastBar(uf.castBar or uf.CastBar) end
+end
+
+local function HookOtherCastBars()
+    HookOtherCastBar(TargetFrame and TargetFrame.spellbar or _G.TargetFrameSpellBar)
+    HookOtherCastBar(FocusFrame and FocusFrame.spellbar or _G.FocusFrameSpellBar)
+end
+
+do
+    local plates = CreateFrame("Frame")
+    plates:RegisterEvent("NAME_PLATE_UNIT_ADDED")
+    plates:SetScript("OnEvent", function(_, _, unit) pcall(HookPlateCastBar, unit) end)
+end
+
+-------------------------------------------------------------------------------
 --  Wiring
 -------------------------------------------------------------------------------
 function ns.RefreshTheme()
     HookCastBar()
+    pcall(HookOtherCastBars)
     HookXP()
     TintXP()
     C_Timer.After(1, UpdateGhost) -- after the layout has placed the cast bar
