@@ -32,7 +32,7 @@ local _, ns = ...
 
 -- bump when the layout below changes: players who applied an older one are
 -- offered the new one at login (layout only)
-ns.LAYOUT_VERSION = 5 -- 4: center column anchored from the bottom edge (UI scale slider); 5: cast bar row 30 lower
+ns.LAYOUT_VERSION = 6 -- 4: center column anchored from the bottom edge (UI scale slider); 5: cast bar row 30 lower; 6: bigger raid frames
 
 ns.presets = {
     ironbark = {
@@ -67,8 +67,10 @@ ns.presets = {
             -- (275 / 375 above the bottom edge = the old center -325 / -225 at 0.64)
             Party  = { anchor = { "TOP", "UIParent", "BOTTOM", 0, 275 },
                        raidStyle = false, horizontal = false, frameSize = 150 },
-            -- raid: above the chat (its tabs), groups as rows of 5
-            Raid   = { anchor = { "BOTTOMLEFT", "ChatFrame1", "TOPLEFT", -4, 34 }, horizontal = true },
+            -- raid: above the chat (its tabs), groups as rows of 5; a bit
+            -- bigger than Blizzard's 72 x 36, room for icons inside
+            Raid   = { anchor = { "BOTTOMLEFT", "ChatFrame1", "TOPLEFT", -4, 34 }, horizontal = true,
+                       width = 90, height = 46 },
         },
         -- gryphons flank the whole three-bar block, feet level with the bottom bar
         endCaps = {

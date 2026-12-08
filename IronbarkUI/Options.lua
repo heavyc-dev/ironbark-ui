@@ -178,16 +178,19 @@ local function Build()
     Checkbox("totFrame", "Target of target",
         "Who your target is targeting, in the same look, right of the target frame on the cast bar's line. Click it to target them. Replaces Blizzard's small one.",
         function() if ns.RefreshToT then ns.RefreshToT() end end)
+    Checkbox("focusFrame", "Focus frame",
+        "Your focus in the same look, just above the target frame, with its cast bar on top. Click it to target them. Replaces Blizzard's focus frame.",
+        function() if ns.RefreshFocus then ns.RefreshFocus() end end)
     Button("Demo", function() if ns.ToggleDemo then ns.ToggleDemo() end end,
-        "Shows the party row (you and four made-up teammates, with threat on two), two raid groups and the target of target where they sit, no group needed. Click again to close. Same as /ibui demo.")
+        "Shows the party row (you and four made-up teammates, with threat on two), two raid groups, the target of target and the focus where they sit, no group needed. Click again to close. Same as /ibui demo.")
     Checkbox("buffReminders", "Missing buff reminders",
         "Glowing icons on you, party and raid frames for your buffs they're missing and debuffs you can remove (click to cast).",
         function() if ns.RefreshBuffReminders then ns.RefreshBuffReminders() end end)
     Checkbox("buffCombat", "Reminders in combat too",
         "Keeps the buff and dispel icons clickable in combat: bright while needed, hidden while not (the game hides auras in combat, so buffs go by what was missing just before the pull; debuffs you can remove are drawn by the game itself on party frames, and sit dim in raids). Their spots are fixed when combat starts, so a hidden spot still casts if you click it.",
         function() if ns.RefreshBuffReminders then ns.RefreshBuffReminders() end end)
-    Checkbox("hotIcons", "Your HoTs on your and party frames",
-        "Your heal-over-time spells and shields (Rejuvenation, Regrowth, Renew, Power Word: Shield) under the left side of your own and each teammate's frame, with a timer. Updates in combat.",
+    Checkbox("hotIcons", "Your HoTs on your, party and raid frames",
+        "Your heal-over-time spells and shields (Rejuvenation, Regrowth, Renew, Power Word: Shield) under the left side of your own and each teammate's frame (inside the top-right corner of raid frames), with a timer. Updates in combat.",
         function() if ns.RefreshHots then ns.RefreshHots() end end)
     Button("Preview buff icons", function() if ns.ToggleBuffTest then ns.ToggleBuffTest() end end,
         "Shows every buff reminder icon on your frames so you can see where they sit. Click again to stop. Same as /ibui buffs test.")

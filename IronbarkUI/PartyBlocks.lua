@@ -22,7 +22,7 @@
 --  Party: switching between classic frames and blocks is an Edit Mode setting
 --  (same spot, laid out in a row), so it saves the layout and reloads: see
 --  ns.SetPartyBlocks in EditMode.lua. /ibui demo shows every look without a
---  group (TargetOfTarget.lua adds its own sample).
+--  group (SmallFrames.lua adds the target of target and focus samples).
 -------------------------------------------------------------------------------
 local _, ns = ...
 
@@ -87,6 +87,9 @@ local function IsRaidBlock(f)
     local n = NameOf(f)
     return n:find("^CompactRaidFrame%d") ~= nil or n:find("^CompactRaidGroup%d+Member") ~= nil
 end
+ns.RaidBlockMembers = RaidMembers
+-- a raid frame drawn in our look (Buffs.lua puts its icons inside it)
+function ns.IsRaidBlock(f) return ns.db.raidBlocks and IsRaidBlock(f) end
 
 -- the style a frame gets, or nil when it stays Blizzard's
 local function StyleOf(f)
@@ -304,7 +307,7 @@ local function PowerColor(token)
     return 0, 0, 1
 end
 
--- for TargetOfTarget.lua
+-- for SmallFrames.lua
 ns.BlockKit = {
     TOT = TOT, BAR = BAR, GOLD = GOLD, Metrics = Metrics, Decorate = Decorate, PlaceBars = PlaceBars,
     StyleName = StyleName, ClassIcon = ClassIcon, ShowClass = ShowClass, PlaceClass = PlaceClass,
@@ -417,7 +420,23 @@ local function Skin(f)
     Decorate(f, m)
     PlaceBars(f, f.healthBar, f.powerBar, m)
     UpdateThreat(f)
-    if st ~= PARTY then return end -- raid: name, role and auras stay where the game puts them
+    -- the game's aura icons: inside the health bar's corners (debuffs bottom
+    -- left, buffs bottom right, dispellable top right); Buffs.lua puts ours
+    -- in the same spots on raid frames
+    local hb = f.healthBar
+    if f.debuffFrames and f.debuffFrames[1] then
+        f.debuffFrames[1]:ClearAllPoints()
+        f.debuffFrames[1]:SetPoint("BOTTOMLEFT", hb, "BOTTOMLEFT", 1, 1)
+    end
+    if f.buffFrames and f.buffFrames[1] then
+        f.buffFrames[1]:ClearAllPoints()
+        f.buffFrames[1]:SetPoint("BOTTOMRIGHT", hb, "BOTTOMRIGHT", -1, 1)
+    end
+    if f.dispelDebuffFrames and f.dispelDebuffFrames[1] then
+        f.dispelDebuffFrames[1]:ClearAllPoints()
+        f.dispelDebuffFrames[1]:SetPoint("TOPRIGHT", hb, "TOPRIGHT", -1, -1)
+    end
+    if st ~= PARTY then return end -- raid: name and role stay where the game puts them
 
     -- the plate: class icon, role icon, name, level
     PlaceClass(ClassIcon(f), f, m)
@@ -434,20 +453,6 @@ local function Skin(f)
         stx:ClearAllPoints()
         stx:SetPoint("CENTER", f.healthBar, "CENTER", 0, 0)
         if TextStatusBarText then stx:SetFontObject(TextStatusBarText) end
-    end
-    -- the game's aura icons: inside the health bar's corners
-    local hb = f.healthBar
-    if f.debuffFrames and f.debuffFrames[1] then
-        f.debuffFrames[1]:ClearAllPoints()
-        f.debuffFrames[1]:SetPoint("BOTTOMLEFT", hb, "BOTTOMLEFT", 1, 1)
-    end
-    if f.buffFrames and f.buffFrames[1] then
-        f.buffFrames[1]:ClearAllPoints()
-        f.buffFrames[1]:SetPoint("BOTTOMRIGHT", hb, "BOTTOMRIGHT", -1, 1)
-    end
-    if f.dispelDebuffFrames and f.dispelDebuffFrames[1] then
-        f.dispelDebuffFrames[1]:ClearAllPoints()
-        f.dispelDebuffFrames[1]:SetPoint("TOPRIGHT", hb, "TOPRIGHT", -1, -1)
     end
 end
 
@@ -688,12 +693,29 @@ local function MockPartyBlock(parent, s, w, h)
 end
 
 local function MockRaidBlock(parent, s, w, h)
-    local f = MockBars(parent, s, w, h, RAID)
+    local f, _, hb = MockBars(parent, s, w, h, RAID)
     local name = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     name:SetPoint("TOPLEFT", f, "TOPLEFT", RAID.edge + 2, -(RAID.edge + 1))
     name:SetPoint("RIGHT", f, "RIGHT", -(RAID.edge + 2), 0)
     name:SetJustifyH("LEFT")
     name:SetText(ClassName(s.class))
+    -- your HoTs inside the top-right corner, reminders bottom right (smaller),
+    -- above the bars and outlines
+    local over = CreateFrame("Frame", nil, f)
+    over:SetAllPoints(hb)
+    over:SetFrameLevel(f:GetFrameLevel() + 10)
+    if s.hot then
+        local t = SampleIcon(over, 774)
+        t:SetSize(14, 14)
+        t:SetPoint("TOPRIGHT", hb, "TOPRIGHT", -1, -1)
+        t:SetDrawLayer("OVERLAY")
+    end
+    if s.missing then
+        local t = SampleIcon(over, 1243)
+        t:SetSize(14, 14)
+        t:SetPoint("BOTTOMRIGHT", hb, "BOTTOMRIGHT", -1, 1)
+        t:SetDrawLayer("OVERLAY")
+    end
     return f
 end
 
@@ -734,7 +756,8 @@ end
 
 local function BuildRaidDemo(p)
     local first = _G.CompactRaidFrame1 or _G.CompactRaidGroup1Member1
-    local w, h = 72, 36
+    local raid = ns.presets and ns.presets.ironbark.unitFrames.Raid
+    local w, h = (raid and raid.width) or 72, (raid and raid.height) or 36
     if first and (first:GetWidth() or 0) > 0 then
         local k = first:GetEffectiveScale() / UIParent:GetEffectiveScale()
         w, h = first:GetWidth() * k, first:GetHeight() * k
@@ -743,7 +766,8 @@ local function BuildRaidDemo(p)
     box:SetSize(5 * w, 2 * h)
     for i, class in ipairs(RAID_CLASSES) do
         local s = { class = class, health = ({ 1, 0.9, 0.62, 0.35, 1 })[(i - 1) % 5 + 1], power = 0.7,
-            threat = (i == 1) and 3 or nil }
+            threat = (i == 1) and 3 or nil, hot = (i == 1 or i == 4 or i == 7) or nil,
+            missing = (i == 3 or i == 9) or nil }
         local ok, block = pcall(MockRaidBlock, box, s, w, h)
         if ok and block then
             block:SetPoint("TOPLEFT", box, "TOPLEFT", ((i - 1) % 5) * w, -math.floor((i - 1) / 5) * h)
@@ -784,7 +808,7 @@ function ns.ToggleDemo()
         demo:SetScript("OnEvent", demo.Hide)
     end
     demo:Show()
-    ns.Print("Demo: party (%dx%d each), raid and target of target. /ibui demo again to close.", w, h)
+    ns.Print("Demo: party (%dx%d each), raid, target of target and focus. /ibui demo again to close.", w, h)
     if not ns.db.partyBlocks then
         ns.Print("Party frames in this look: Options > Ironbark UI > Frames > Raid-style party frames (or /ibui party on).")
     end

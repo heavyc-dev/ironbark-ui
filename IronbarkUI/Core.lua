@@ -27,6 +27,7 @@ ns.defaults = {
     partyBlockScale   = 1,        -- their size next to your own frame's bars (0.9 - 1.1)
     raidBlocks        = true,     -- raid frames in the same look
     totFrame          = true,     -- Ironbark's target of target, right of the target frame
+    focusFrame        = true,     -- Ironbark's focus frame, above the target frame
     tooltipStyle      = true,     -- bronze tooltip edge, class-colored names and health bar
     combinedBags      = true,     -- one bag window
     bagItemLevels     = true,     -- item level on weapons and armor in the bag window

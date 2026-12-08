@@ -318,6 +318,8 @@ local function HookOtherCastBar(bar)
     end
 end
 
+ns.HookOtherCastBar = HookOtherCastBar -- SmallFrames.lua: the focus's cast bar
+
 local function HookPlateCastBar(unit)
     if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then return end
     local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)

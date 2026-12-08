@@ -156,7 +156,8 @@ local BAR_FRAME = {
     ExtraBar1 = "MultiBar5", ExtraBar2 = "MultiBar6", ExtraBar3 = "MultiBar7",
     StanceBar = "StanceBar", PetActionBar = "PetActionBar",
 }
-local UNIT_FRAME = { Player = "PlayerFrame", Target = "TargetFrame", Focus = "FocusFrame", Party = "PartyFrame" }
+local UNIT_FRAME = { Player = "PlayerFrame", Target = "TargetFrame", Focus = "FocusFrame", Party = "PartyFrame",
+    Raid = "CompactRaidFrameContainer" }
 
 -- Stacked bars: each bar frame has its own padding around its buttons (Action
 -- Bar 1 carries extra art space), so equal anchor gaps don't look equal.

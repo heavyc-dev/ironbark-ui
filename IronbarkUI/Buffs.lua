@@ -25,6 +25,9 @@ local _, ns = ...
 
 local _, CLASS = UnitClass("player")
 local ICON, PAD = 20, 2 -- about the size of target frame auras
+local RAID_ICON = 0.7    -- inside raid frames: 14 instead of 20
+
+local function IsRaidBlock(m) return ns.IsRaidBlock and ns.IsRaidBlock(m) end
 local isSecret = issecretvalue or function() return false end
 
 local MANA_CLASSES = {
@@ -237,6 +240,9 @@ local function Holder(member)
     elseif ns.IsPartyBlock and ns.IsPartyBlock(member) then
         -- party block: under its bottom-right corner, as on the classic frames
         h:SetPoint("TOPRIGHT", member, "BOTTOMRIGHT", 0, -3)
+    elseif IsRaidBlock(member) and member.healthBar then
+        -- raid frame in our look: inside the health bar's bottom-right corner
+        h:SetPoint("BOTTOMRIGHT", member.healthBar, "BOTTOMRIGHT", -1, 1)
     else
         -- raid-style block: inside its bottom-right corner
         h:SetPoint("BOTTOMRIGHT", member, "BOTTOMRIGHT", -3, 3)
@@ -375,7 +381,7 @@ end
 local function FitHolder(h, m)
     local ref = TargetFrame or UIParent
     local ms = m:GetEffectiveScale()
-    if ms and ms > 0 then h:SetScale(ref:GetEffectiveScale() / ms) end
+    if ms and ms > 0 then h:SetScale(ref:GetEffectiveScale() / ms * (IsRaidBlock(m) and RAID_ICON or 1)) end
 end
 
 local HideDispelEngines -- combat's debuff displays (below)
@@ -724,13 +730,22 @@ end
 -- The same on the party blocks (PartyBlocks.lua): the game's buff icons in
 -- the corner double up with ours. Its debuffs stay: they sit inside the
 -- block, and show what you can't remove too.
+-- Raid frames in our look the same; there our HoTs take the top-right
+-- corner, so the game's dispellable-debuff icons there make way (its debuff
+-- icons bottom left still show them, with their type-colored border).
+local HOTS -- below
 local function HideBlockBuffs(f)
-    if not (ns.db.partyBlocks and (ns.db.buffReminders or ns.db.hotIcons)) then return end
-    if not (ns.IsPartyBlock and ns.IsPartyBlock(f)) then return end
+    if not (ns.db.buffReminders or ns.db.hotIcons) then return end
+    local party = ns.db.partyBlocks and ns.IsPartyBlock and ns.IsPartyBlock(f)
+    local raid = not party and IsRaidBlock(f)
+    if not (party or raid) then return end
     for _, b in ipairs(f.buffFrames or {}) do b:Hide() end
+    if raid and ns.db.hotIcons and HOTS[CLASS] then
+        for _, b in ipairs(f.dispelDebuffFrames or {}) do b:Hide() end
+    end
 end
 ns.OnLogin(function()
-    if not ns.db.partyBlocks then return end
+    if not (ns.db.partyBlocks or ns.db.raidBlocks) then return end
     for _, fn in ipairs({ "CompactUnitFrame_UpdateAuras", "CompactUnitFrame_UpdateBuffs" }) do
         if type(_G[fn]) == "function" then
             hooksecurefunc(fn, function(f) pcall(HideBlockBuffs, f) end)
@@ -739,12 +754,13 @@ ns.OnLogin(function()
 end)
 
 -------------------------------------------------------------------------------
---  Your HoTs: under the left side of your own frame and each classic party frame
---  (mirroring the reminders on the right), with a timer sweep. Display only,
+--  Your HoTs: under the left side of your own frame and each party frame
+--  (mirroring the reminders on the right); inside the top-right corner of raid
+--  frames in our look, smaller. With a timer sweep. Display only,
 --  so they keep updating in combat. Asked for by name with the PLAYER filter
 --  (= cast by you), which works in combat; timers only when readable.
 -------------------------------------------------------------------------------
-local HOTS = {
+HOTS = {
     DRUID  = { 774, 8936 },   -- Rejuvenation, Regrowth
     PRIEST = { 139, 17 },     -- Renew, Power Word: Shield
 }
@@ -768,7 +784,12 @@ local function HotHolder(m)
     local h = hotHolders[m]
     if h then return h end
     h = CreateFrame("Frame", nil, m)
-    h:SetPoint("TOPLEFT", m.manabar or m, m.manabar and "BOTTOMLEFT" or "BOTTOMLEFT", 0, -3)
+    if IsRaidBlock(m) and m.healthBar then
+        h.raid = true -- inside the top-right corner, growing left
+        h:SetPoint("TOPRIGHT", m.healthBar, "TOPRIGHT", -1, -1)
+    else
+        h:SetPoint("TOPLEFT", m.manabar or m, "BOTTOMLEFT", 0, -3)
+    end
     h:SetSize(ICON, ICON)
     h:SetFrameLevel(m:GetFrameLevel() + 10)
     h:EnableMouse(false)
@@ -792,7 +813,9 @@ local function HotIcon(h, i)
     f.cd:SetDrawEdge(false)
     if f.cd.SetHideCountdownNumbers then f.cd:SetHideCountdownNumbers(true) end
     if i == 1 then
-        f:SetPoint("TOPLEFT", h, "TOPLEFT")
+        f:SetPoint(h.raid and "TOPRIGHT" or "TOPLEFT", h, h.raid and "TOPRIGHT" or "TOPLEFT")
+    elseif h.raid then
+        f:SetPoint("RIGHT", h.icons[i - 1], "LEFT", -PAD, 0)
     else
         f:SetPoint("LEFT", h.icons[i - 1], "RIGHT", PAD, 0)
     end
@@ -860,13 +883,15 @@ local function EngineFor(m)
         engineOK = false
         return nil
     end
-    c:SetPoint("TOPLEFT", host, "TOPLEFT")
+    local raid = IsRaidBlock(m)
+    local corner = raid and "TOPRIGHT" or "TOPLEFT"
+    c:SetPoint(corner, host, corner)
     c:SetSize(1, 1)
     local anchorFn = c.SetFlowLayoutAnchorPoint or c.SetAuraLayoutAnchorPoint
-    if anchorFn then anchorFn(c, "TOPLEFT") end
+    if anchorFn then pcall(anchorFn, c, corner) end
     local dir = AnchorUtil and AnchorUtil.FlowDirection
     local growFn = c.SetFlowLayoutGrowthDirection or c.SetAuraLayoutGrowthDirection
-    if dir and growFn then growFn(c, dir.Right, dir.Down) end
+    if dir and growFn then pcall(growFn, c, (raid and dir.Left) or dir.Right, dir.Down) end
     local okGroup = pcall(c.AddAuraGroup, c, "hots", "HELPFUL|PLAYER", {
         maxFrameCount = 4,
         candidateFilters = { includeSpellIDs = HotIDs() },
@@ -877,7 +902,7 @@ local function EngineFor(m)
         return nil
     end
     engineOK = true
-    e = { host = host, container = c }
+    e = { host = host, container = c, raid = raid }
     engine[m] = e
     return e
 end
@@ -890,6 +915,9 @@ local function HotFrames()
     if ns.db.partyBlocks and ns.PartyBlockMembers then
         for _, m in ipairs(ns.PartyBlockMembers()) do list[#list + 1] = m end
     end
+    if ns.db.raidBlocks and IsInRaid() and ns.RaidBlockMembers then
+        for _, m in ipairs(ns.RaidBlockMembers()) do list[#list + 1] = m end
+    end
     return list
 end
 
@@ -899,17 +927,29 @@ local function PlaceEngineHots()
     for _, m in ipairs(HotFrames()) do
         local e = EngineFor(m)
         if not e then return end
-        local anchor = m.manabar or m
-        local x, y = anchor:GetLeft(), anchor:GetBottom()
+        -- under the frame's left side; raid frames: inside the health bar's
+        -- top-right corner
+        local anchor = (e.raid and m.healthBar) or m.manabar or m
+        local x, y
+        if e.raid then
+            x, y = anchor:GetRight(), anchor:GetTop()
+        else
+            x, y = anchor:GetLeft(), anchor:GetBottom()
+        end
         local show = ns.db.hotIcons and m:IsVisible() and m.unit and x and y
         if show then
-            -- same on-screen size as auras on the target frame
+            -- same on-screen size as auras on the target frame (smaller in raids)
             local ref = TargetFrame or UIParent
-            e.host:SetScale(ref:GetEffectiveScale() / UIParent:GetEffectiveScale())
+            e.host:SetScale(ref:GetEffectiveScale() / UIParent:GetEffectiveScale() * (e.raid and RAID_ICON or 1))
             -- offsets are in the host's own scale
             local s = anchor:GetEffectiveScale() / e.host:GetEffectiveScale()
+            local nudge = (e.raid and 1 or 3) / e.host:GetScale()
             e.host:ClearAllPoints()
-            e.host:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x * s, y * s - 3 / e.host:GetScale())
+            if e.raid then
+                e.host:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", x * s - nudge, y * s - nudge)
+            else
+                e.host:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x * s, y * s - nudge)
+            end
             if e.unit ~= m.unit then
                 e.container:SetUnit(m.unit)
                 e.unit = m.unit
@@ -934,7 +974,7 @@ local function UpdateHots()
         local h = HotHolder(m)
         local ref = TargetFrame or UIParent
         local ms = m:GetEffectiveScale()
-        if ms and ms > 0 then h:SetScale(ref:GetEffectiveScale() / ms) end
+        if ms and ms > 0 then h:SetScale(ref:GetEffectiveScale() / ms * (h.raid and RAID_ICON or 1)) end
         local n = 0
         if on and unit and m:IsVisible() and UnitExists(unit) then
             for _, hot in ipairs(myHots) do
@@ -965,11 +1005,23 @@ ns.PlaceHots = function() pcall(UpdateHots) end -- after the party row moves
 do
     local hotEv = CreateFrame("Frame")
     local function Soon() C_Timer.After(0.1, UpdateHots) C_Timer.After(0.5, UpdateHots) end
+    -- raids: up to 40 frames, so at most every 0.3s
+    local raidPending
+    local function RaidSoon()
+        if raidPending then return end
+        raidPending = true
+        C_Timer.After(0.3, function()
+            raidPending = nil
+            pcall(UpdateHots)
+        end)
+    end
     hotEv:SetScript("OnEvent", function(_, event, unit)
         if event == "UNIT_SPELLCAST_SUCCEEDED" then
             if unit == "player" then Soon() end
         elseif unit and (unit == "player" or unit:match("^party%d$")) then
             pcall(UpdateHots)
+        elseif unit and unit:match("^raid%d+$") and ns.db.raidBlocks then
+            RaidSoon()
         end
     end)
     ns.OnLogin(function()
