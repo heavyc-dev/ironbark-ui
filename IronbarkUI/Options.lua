@@ -254,6 +254,12 @@ end
 
 function ns.OpenOptions()
     if category and Settings and Settings.OpenToCategory then
+        -- the game only lets an addon open Settings out of combat
+        if InCombatLockdown() then
+            ns.Print("Options open when this fight ends.")
+            ns.RunOutOfCombat("openOptions", ns.OpenOptions)
+            return
+        end
         Settings.OpenToCategory(category:GetID())
     else
         if ns.PrintHelp then ns.PrintHelp() else ns.Print("Commands: /ibui apply, /ibui revert") end
