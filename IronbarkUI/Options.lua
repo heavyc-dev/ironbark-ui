@@ -181,8 +181,11 @@ local function Build()
     Checkbox("focusFrame", "Focus frame",
         "Your focus in the same look, just above the target frame, with its cast bar on top. Click it to target them. Replaces Blizzard's focus frame.",
         function() if ns.RefreshFocus then ns.RefreshFocus() end end)
+    Checkbox("petFrame", "Pet frame",
+        "Your pet in the same look, left of your own frame on the cast bar's line (the target of target's mirror image). Click it to target your pet. Replaces Blizzard's pet frame.",
+        function() if ns.RefreshPet then ns.RefreshPet() end end)
     Button("Demo", function() if ns.ToggleDemo then ns.ToggleDemo() end end,
-        "Shows the party row (you and four made-up teammates, with threat on two), two raid groups, the target of target and the focus where they sit, no group needed. Click again to close. Same as /ibui demo.")
+        "Shows the party row (you and four made-up teammates, with threat on two), two raid groups, the target of target, focus and pet where they sit, no group needed. Click again to close. Same as /ibui demo.")
     Checkbox("buffReminders", "Missing buff reminders",
         "Glowing icons on you, party and raid frames for your buffs they're missing and debuffs you can remove (click to cast).",
         function() if ns.RefreshBuffReminders then ns.RefreshBuffReminders() end end)

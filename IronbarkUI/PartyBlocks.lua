@@ -22,7 +22,7 @@
 --  Party: switching between classic frames and blocks is an Edit Mode setting
 --  (same spot, laid out in a row), so it saves the layout and reloads: see
 --  ns.SetPartyBlocks in EditMode.lua. /ibui demo shows every look without a
---  group (SmallFrames.lua adds the target of target and focus samples).
+--  group (SmallFrames.lua adds the target of target, focus and pet samples).
 -------------------------------------------------------------------------------
 local _, ns = ...
 
@@ -808,7 +808,7 @@ function ns.ToggleDemo()
         demo:SetScript("OnEvent", demo.Hide)
     end
     demo:Show()
-    ns.Print("Demo: party (%dx%d each), raid, target of target and focus. /ibui demo again to close.", w, h)
+    ns.Print("Demo: party (%dx%d each), raid, target of target, focus and pet. /ibui demo again to close.", w, h)
     if not ns.db.partyBlocks then
         ns.Print("Party frames in this look: Options > Ironbark UI > Frames > Raid-style party frames (or /ibui party on).")
     end

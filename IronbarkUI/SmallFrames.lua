@@ -1,17 +1,19 @@
 -------------------------------------------------------------------------------
---  Ironbark UI - small frames: target of target and focus (options; on by default)
+--  Ironbark UI - small frames: target of target, focus and pet (options; on
+--  by default)
 --
---  Two small frames in the party blocks' look (PartyBlocks.lua): gold name and
+--  Small frames in the party blocks' look (PartyBlocks.lua): gold name and
 --  level on a plate, health and power bars in rounded bronze outlines, a class
 --  icon for players.
 --    * target of target: right of the target frame, centered on the cast
 --      bar's line, like the player and target frames either side of it
+--    * pet: its mirror image, left of your own frame on the same line
 --    * focus: just above the target frame, with its own cast bar on top
 --
 --  Each is a secure unit button of our own (click: target it; right-click:
 --  its menu), shown by the game whenever its unit exists. Blizzard's own
 --  frames for them are put away while ours are on (target of target: its
---  setting off; focus: moved under a hidden parent, out of combat).
+--  setting off; focus and pet: moved under a hidden parent, out of combat).
 --  Health, power and names can be hidden from addons in combat: they are only
 --  handed to the bars and text (which take them), never compared.
 -------------------------------------------------------------------------------
@@ -26,13 +28,13 @@ local CAST_H = 10
 -------------------------------------------------------------------------------
 --  Where each one goes (out of combat)
 -------------------------------------------------------------------------------
--- right of the target frame, its middle on the cast bar's middle
-local function PlaceToT(f)
-    local tf = TargetFrame
+-- beside a unit frame (side 1 = right of it, -1 = left), its middle on the
+-- cast bar's middle
+local function PlaceOnCastLine(f, tf, side, fallbackX)
     local cb = PlayerCastingBarFrame or CastingBarFrame
     f:ClearAllPoints()
     if not tf then
-        f:SetPoint("CENTER", UIParent, "CENTER", 300, -150)
+        f:SetPoint("CENTER", UIParent, "CENTER", fallbackX, -150)
         return
     end
     local dy = 0
@@ -43,8 +45,17 @@ local function PlaceToT(f)
     if ty and cy and es > 0 then
         dy = (cy * cb:GetEffectiveScale() - ty * tf:GetEffectiveScale()) / es
     end
-    f:SetPoint("LEFT", tf, "RIGHT", GAP, dy)
+    if side > 0 then
+        f:SetPoint("LEFT", tf, "RIGHT", GAP, dy)
+    else
+        f:SetPoint("RIGHT", tf, "LEFT", -GAP, dy)
+    end
 end
+
+-- right of the target frame
+local function PlaceToT(f) PlaceOnCastLine(f, TargetFrame, 1, 300) end
+-- the mirror image: left of your own frame
+local function PlacePet(f) PlaceOnCastLine(f, PlayerFrame, -1, -300) end
 
 -- above the target frame, centered on it
 local function PlaceFocus(f)
@@ -151,10 +162,24 @@ local function CastBar(f, unit)
 end
 
 -------------------------------------------------------------------------------
---  The two frames
+--  The frames
 -------------------------------------------------------------------------------
 local hidden = CreateFrame("Frame")
 hidden:Hide()
+
+-- a Blizzard frame under our hidden parent while ours is on; only touched
+-- once we have moved it, so turning ours off gives it back
+local function Stow(b, on)
+    if not b or InCombatLockdown() then return end
+    if on then
+        if b:GetParent() ~= hidden then
+            b.__ibuiParent = b:GetParent()
+            b:SetParent(hidden)
+        end
+    elseif b:GetParent() == hidden then
+        b:SetParent(b.__ibuiParent or UIParent)
+    end
+end
 
 local SPECS = {
     tot = {
@@ -173,23 +198,15 @@ local SPECS = {
     },
     focus = {
         unit = "focus", option = "focusFrame", name = "IronbarkUIFocus", place = PlaceFocus, cast = true,
-        -- Blizzard's focus frame (and its cast bar): under a hidden parent.
-        -- Only touched once we have moved it, so turning ours off gives it back.
-        quiet = function(on)
-            local b = FocusFrame
-            if not b or InCombatLockdown() then return end
-            if on then
-                if b:GetParent() ~= hidden then
-                    b.__ibuiParent = b:GetParent()
-                    b:SetParent(hidden)
-                end
-            elseif b:GetParent() == hidden then
-                b:SetParent(b.__ibuiParent or UIParent)
-            end
-        end,
+        -- Blizzard's focus frame (and its cast bar)
+        quiet = function(on) Stow(FocusFrame, on) end,
+    },
+    pet = {
+        unit = "pet", option = "petFrame", name = "IronbarkUIPet", place = PlacePet,
+        quiet = function(on) Stow(PetFrame, on) end,
     },
 }
-local ORDER = { "tot", "focus" }
+local ORDER = { "tot", "focus", "pet" }
 local frames = {} -- [key] = button
 
 local function Build(spec)
@@ -244,6 +261,7 @@ local function Enable(key)
 end
 ns.RefreshToT = function() Enable("tot") end
 ns.RefreshFocus = function() Enable("focus") end
+ns.RefreshPet = function() Enable("pet") end
 
 local function PlaceAll()
     if InCombatLockdown() then return end
@@ -258,19 +276,22 @@ ns.OnLogin(function()
         if ns.db[SPECS[key].option] then Enable(key) end
     end
     local ev = CreateFrame("Frame")
-    for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "UNIT_TARGET",
+    for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "UNIT_TARGET", "UNIT_PET",
         "PLAYER_ENTERING_WORLD", "EDIT_MODE_LAYOUTS_UPDATED", "PLAYER_REGEN_ENABLED" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
     ev:SetScript("OnEvent", function(_, event, unit)
         if event == "UNIT_TARGET" and unit ~= "target" then return end
-        if event == "PLAYER_TARGET_CHANGED" or event == "UNIT_TARGET" or event == "PLAYER_FOCUS_CHANGED" then
+        if event == "UNIT_PET" and unit ~= "player" then return end
+        if event == "PLAYER_TARGET_CHANGED" or event == "UNIT_TARGET" or event == "PLAYER_FOCUS_CHANGED"
+            or event == "UNIT_PET" then
             for _, f in pairs(frames) do Update(f) end
             return
         end
         if event == "PLAYER_REGEN_ENABLED" then
-            -- Blizzard's focus frame may have been handed back mid-fight
+            -- Blizzard's frames may have been handed back mid-fight
             if ns.db.focusFrame then SPECS.focus.quiet(true) end
+            if ns.db.petFrame then SPECS.pet.quiet(true) end
         end
         -- the layout (or the target frame's size) may have moved things
         C_Timer.After(0.2, PlaceAll)
@@ -302,6 +323,8 @@ end
 function ns.BuildToTDemo(parent)
     local _, l = Sample(parent, PlaceToT, "Gnoll Brute", 58, { 1, 0, 0 }, "Target of target")
     l:SetPoint("BOTTOM", l:GetParent(), "TOP", 0, 4)
+    local _, pl = Sample(parent, PlacePet, "Wolf", 58, { 0, 0.8, 0 }, "Pet")
+    pl:SetPoint("BOTTOM", pl:GetParent(), "TOP", 0, 4)
 
     local f, fl = Sample(parent, PlaceFocus, "Gnoll Mystic", 57, { 1, 0, 0 }, "Focus")
     -- a sample cast bar where the focus's goes
