@@ -136,7 +136,7 @@ local function Build()
 
     Header("Party & raid")
     Checkbox("partyBlocks", "Raid-style party frames",
-        "Your party as blocks (Blizzard's raid-style frames) in the same spot and row, drawn like the rest of the game: a gold rim, the classic bar texture, names in gold above the health bar, level badges. Buff reminders, HoTs and health text come along. Switching saves your Edit Mode layout and reloads.",
+        "Your party as blocks (Blizzard's raid-style frames) in the same spot and row, sized and drawn like your own frame's bars: the same width, bar texture and bronze edges, names in gold on a plate above the health bar, level badges. Buff reminders, HoTs and health text come along. Switching saves your Edit Mode layout and reloads.",
         function()
             local on = ns.db.partyBlocks
             ns.db.partyBlocks = not on -- until the switch goes through

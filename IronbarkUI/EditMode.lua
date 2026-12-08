@@ -222,11 +222,21 @@ end
 local function SetPartyStyle(sys, baseSys, blocks)
     local E = "EditModeUnitFrameSetting"
     SetSetting(sys, "UseRaidStylePartyFrames", E, blocks and 1 or 0)
-    if not blocks then return end
+    if not blocks then
+        -- the classic frames' own size back (blocks use 100%)
+        local party = ns.presets.ironbark.unitFrames.Party
+        if party and party.frameSize then
+            SetSlider(sys, baseSys, "FrameSize", E, party.frameSize, FRAME_SIZE, "PartyFrame")
+        end
+        return
+    end
     SetSetting(sys, "UseHorizontalGroups", E, 1)
-    SetSetting(sys, "ShowPartyFrameBackground", E, 0) -- our own rim instead
-    SetSlider(sys, baseSys, "FrameWidth", E, ns.PARTY_BLOCK.width, PARTY_W, "PartyFrame")
-    SetSlider(sys, baseSys, "FrameHeight", E, ns.PARTY_BLOCK.height, PARTY_H, "PartyFrame")
+    SetSetting(sys, "ShowPartyFrameBackground", E, 0) -- our own edges instead
+    -- 100%, so a block unit is a UI unit and they match your own frame
+    SetSlider(sys, baseSys, "FrameSize", E, 100, FRAME_SIZE, "PartyFrame")
+    local w, h = ns.PartyBlockSize()
+    SetSlider(sys, baseSys, "FrameWidth", E, w, PARTY_W, "PartyFrame")
+    SetSlider(sys, baseSys, "FrameHeight", E, h, PARTY_H, "PartyFrame")
 end
 
 local function ApplyPresetToLayout(layout, base, preset)

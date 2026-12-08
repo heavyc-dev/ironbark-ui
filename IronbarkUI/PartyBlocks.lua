@@ -2,12 +2,13 @@
 --  Ironbark UI - party blocks (an option; off by default)
 --
 --  Blizzard's own raid-style party frames in place of the classic ones,
---  dressed in the stock unit-frame look so they read as part of the game
---  rather than blocks from another UI:
---    * a worn-gold rim (the tooltip / frame edge, tinted like the level badge)
---    * the classic unit-frame bar texture instead of the flat raid fill
---    * the name in gold on a dark strip above the health bar, like the target
---      frame's name plate, with the same level badge as the classic frames
+--  drawn the way your own and the target frame draw their bars, so they read
+--  as part of the game rather than blocks from another UI:
+--    * the same size: as wide as your health bar, with a name plate, health
+--      bar and power bar as tall as yours (measured from the live frame)
+--    * the same bar texture, square bronze edges and dark seams between the
+--      plate and the bars, the name in gold on the plate
+--    * the same round level badge as the classic party frames
 --    * Blizzard's thin raid borders and the party box around them hidden
 --
 --  Every frame is still Blizzard's: clicks, targeting, range fading, debuffs,
@@ -21,20 +22,17 @@
 -------------------------------------------------------------------------------
 local _, ns = ...
 
--- Edit Mode size of each block (slider limits on this client: 72-144 x 36-72)
-ns.PARTY_BLOCK = { width = 144, height = 64 }
-
-local INSET  = 4    -- frame edge to the bars: room for the rim
-local STRIP  = 13   -- dark strip above the health bar, for the name
-local BADGE  = 16   -- level badge
-local POWER  = 8    -- power bar height (preview; the game sets the real one)
+local EDGE   = 2    -- outer bronze line + dark line, frame edge to the bars
+local SEAM   = 1    -- dark line between plate, health and power
 local BAR    = "Interface\\TargetingFrame\\UI-StatusBar"
-local EDGE   = "Interface\\Tooltips\\UI-Tooltip-Border"
-local RIM    = { 0.72, 0.6, 0.3 } -- worn gold, as the level badge
-local GOLD   = { 1, 0.82, 0 }     -- GameFontNormal's gold
-local BACK   = { 0.05, 0.05, 0.05, 0.9 }
+local BRONZE = { 0.62, 0.5, 0.3 }        -- the edge of your own frame's bars
+local DARK   = { 0.06, 0.05, 0.03, 0.95 }
+local PLATE  = { 0.42, 0.34, 0.22 }       -- the name plate, tinted bar texture
+local GOLD   = { 1, 0.82, 0 }             -- GameFontNormal's gold
+local RIM    = { 0.72, 0.6, 0.3 }         -- level badge rim, as Frames.lua
 
-ns.PARTY_BLOCK_BADGE = BADGE
+-- Edit Mode slider limits for raid-style party frames on this client
+local MIN_W, MAX_W, MIN_H, MAX_H = 72, 144, 36, 72
 
 local function Members()
     local list = {}
@@ -51,127 +49,154 @@ function ns.IsPartyBlock(f)
     return type(name) == "string" and name:find("^CompactPartyFrameMember") ~= nil
 end
 
--- level badge spot: the left end of the name strip (Frames.lua makes the badge)
-function ns.PlaceBlockBadge(b, m)
-    b:SetSize(BADGE, BADGE)
-    b:ClearAllPoints()
-    b:SetPoint("CENTER", m, "TOPLEFT", INSET + BADGE / 2 - 1, -(INSET + STRIP / 2))
+-------------------------------------------------------------------------------
+--  Size: your own frame's bars, in UI units (the blocks sit at frame size
+--  100%, so a UI unit is a block unit). Falls back to the plain numbers.
+-------------------------------------------------------------------------------
+local function Even(v, lo, hi)
+    v = math.floor(v / 2 + 0.5) * 2
+    return math.max(lo, math.min(hi, v))
 end
 
--------------------------------------------------------------------------------
---  Pieces shared by the real frames and the preview
--------------------------------------------------------------------------------
-local function Rim(f)
-    if f.__ibuiRim then return f.__ibuiRim end
-    local r = CreateFrame("Frame", nil, f, BackdropTemplateMixin and "BackdropTemplate" or nil)
-    r:SetAllPoints(f)
-    r:EnableMouse(false)
-    if r.SetBackdrop then
-        r:SetBackdrop({ edgeFile = EDGE, edgeSize = 12 })
-        r:SetBackdropBorderColor(RIM[1], RIM[2], RIM[3])
+function ns.PartyBlockSize()
+    local w, health, power = 140, 14, 10
+    local p = PlayerFrame
+    local hb, mb = p and p.healthbar, p and p.manabar
+    local ui = UIParent:GetEffectiveScale()
+    if hb and (hb:GetWidth() or 0) > 0 then
+        local k = hb:GetEffectiveScale() / ui
+        w, health = hb:GetWidth() * k, hb:GetHeight() * k
+        if mb and (mb:GetHeight() or 0) > 0 then power = mb:GetHeight() * mb:GetEffectiveScale() / ui end
     end
-    f.__ibuiRim = r
-    return r
+    -- plate as tall as the health bar, as on your own frame
+    local h = 2 * EDGE + 2 * SEAM + health * 2 + power
+    return Even(w + 2 * EDGE, MIN_W, MAX_W), Even(h, MIN_H, MAX_H)
 end
 
-local function StyleBars(health, power)
-    if health then health:SetStatusBarTexture(BAR) end
-    if power then power:SetStatusBarTexture(BAR) end
+-- where everything goes inside a block of this height
+local function Metrics(h)
+    local inner = h - 2 * EDGE - 2 * SEAM
+    local power = math.max(4, math.floor(inner * 0.26 + 0.5))
+    local plate = math.floor((inner - power) / 2 + 0.5)
+    return { plate = plate, health = inner - power - plate, power = power }
 end
 
-local function StyleName(fs)
-    if not fs then return end
+local function BadgeSize(m) return m.plate + 4 end
+
+-- level badge: the left end of the name plate (Frames.lua makes the badge)
+function ns.PlaceBlockBadge(b, f)
+    local m = Metrics(f:GetHeight() > 0 and f:GetHeight() or select(2, ns.PartyBlockSize()))
+    local s = BadgeSize(m)
+    b:SetSize(s, s)
+    b:ClearAllPoints()
+    b:SetPoint("CENTER", f, "TOPLEFT", EDGE + s / 2 - 1, -(EDGE + m.plate / 2))
+end
+
+-------------------------------------------------------------------------------
+--  Drawing, shared by the real frames and the preview: a dark fill, a bronze
+--  outline, the name plate. All on the frame itself, under its bars.
+-------------------------------------------------------------------------------
+local function Line(f)
+    local t = f:CreateTexture(nil, "BORDER", nil, 2)
+    t:SetColorTexture(BRONZE[1], BRONZE[2], BRONZE[3], 1)
+    return t
+end
+
+local function Decorate(f, m)
+    local d = f.__ibuiDeco
+    if not d then
+        d = {}
+        d.fill = f:CreateTexture(nil, "BACKGROUND", nil, -7)
+        d.fill:SetAllPoints(f)
+        d.fill:SetColorTexture(DARK[1], DARK[2], DARK[3], DARK[4])
+        d.top, d.bottom, d.left, d.right = Line(f), Line(f), Line(f), Line(f)
+        d.top:SetPoint("TOPLEFT") d.top:SetPoint("TOPRIGHT") d.top:SetHeight(1)
+        d.bottom:SetPoint("BOTTOMLEFT") d.bottom:SetPoint("BOTTOMRIGHT") d.bottom:SetHeight(1)
+        d.left:SetPoint("TOPLEFT") d.left:SetPoint("BOTTOMLEFT") d.left:SetWidth(1)
+        d.right:SetPoint("TOPRIGHT") d.right:SetPoint("BOTTOMRIGHT") d.right:SetWidth(1)
+        d.plate = f:CreateTexture(nil, "BORDER", nil, 1)
+        d.plate:SetTexture(BAR)
+        d.plate:SetVertexColor(PLATE[1], PLATE[2], PLATE[3])
+        f.__ibuiDeco = d
+    end
+    d.plate:ClearAllPoints()
+    d.plate:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE, -EDGE)
+    d.plate:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -EDGE, -(EDGE + m.plate))
+    return d
+end
+
+local function PlaceBars(f, health, power, m)
+    health:ClearAllPoints()
+    health:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE, -(EDGE + m.plate + SEAM))
+    health:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -EDGE, EDGE + m.power + SEAM)
+    health:SetStatusBarTexture(BAR)
+    if power then
+        power:ClearAllPoints()
+        power:SetPoint("TOPLEFT", f, "BOTTOMLEFT", EDGE, EDGE + m.power)
+        power:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -EDGE, EDGE)
+        power:SetStatusBarTexture(BAR)
+    end
+end
+
+local function StyleName(fs, f, after, m)
     fs:SetFontObject(GameFontNormalSmall)
     fs:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
     fs:SetJustifyH("LEFT")
     fs:SetShadowOffset(1, -1)
+    fs:ClearAllPoints()
+    local y = -(EDGE + m.plate / 2)
+    if after then
+        fs:SetPoint("LEFT", after, "RIGHT", 2, 0)
+    else
+        fs:SetPoint("LEFT", f, "TOPLEFT", EDGE + BadgeSize(m) + 1, y)
+    end
+    fs:SetPoint("RIGHT", f, "TOPRIGHT", -(EDGE + 2), y)
 end
 
 -------------------------------------------------------------------------------
---  Moving Blizzard's pieces inward. Each piece keeps the game's own anchors;
---  the ones on the frame's edges are pushed in by the rim (and the health bar
---  down by the name strip). Remembered, so a second pass changes nothing until
---  the game lays the frame out again.
+--  The real frames, out of combat
 -------------------------------------------------------------------------------
-local moved = setmetatable({}, { __mode = "k" }) -- [region] = points as we left them
+local HIDE = { "horizTopBorder", "horizBottomBorder", "verticalLeftBorder", "verticalRightBorder",
+    "horizDivider", "background" }
 
-local function Points(r)
-    local t = {}
-    for i = 1, r:GetNumPoints() do t[i] = { r:GetPoint(i) } end
-    return t
-end
-
-local function Same(a, b)
-    if #a ~= #b then return false end
-    for i = 1, #a do
-        local p, q = a[i], b[i]
-        if p[1] ~= q[1] or p[2] ~= q[2] or p[3] ~= q[3]
-            or math.abs((p[4] or 0) - (q[4] or 0)) > 0.01 or math.abs((p[5] or 0) - (q[5] or 0)) > 0.01 then
-            return false
-        end
-    end
-    return true
-end
-
-local function Inset(r, f, top, side, bottom)
-    if not (r and r.GetNumPoints) then return end
-    local now = Points(r)
-    if moved[r] and Same(moved[r], now) then return end
-    local changed
-    for _, p in ipairs(now) do
-        local point, rel, relPoint, x, y = p[1], p[2], p[3], p[4] or 0, p[5] or 0
-        if rel == nil or rel == f then
-            p[2] = f
-            relPoint = relPoint or point
-            p[3] = relPoint
-            if relPoint:find("LEFT") then x = x + side elseif relPoint:find("RIGHT") then x = x - side end
-            if relPoint:find("TOP") then y = y - top elseif relPoint:find("BOTTOM") then y = y + bottom end
-            p[4], p[5] = x, y
-            changed = true
-        end
-    end
-    if not changed then return end
-    r:ClearAllPoints()
-    for _, p in ipairs(now) do r:SetPoint(p[1], p[2], p[3], p[4], p[5]) end
-    moved[r] = Points(r)
-end
-
-local BORDERS = { "horizTopBorder", "horizBottomBorder", "verticalLeftBorder", "verticalRightBorder" }
-
--- one member, out of combat
 local function Skin(f)
     if not (ns.db.partyBlocks and f and f.healthBar) then return end
-    Rim(f):SetFrameLevel(f:GetFrameLevel() + 4)
-    for _, k in ipairs(BORDERS) do
+    local h = f:GetHeight()
+    if not h or h <= 0 then return end
+    local m = Metrics(h)
+    for _, k in ipairs(HIDE) do
         if f[k] then f[k]:SetAlpha(0) end
     end
-    StyleBars(f.healthBar, f.powerBar)
-    if f.background then
-        f.background:SetColorTexture(BACK[1], BACK[2], BACK[3], BACK[4])
-        Inset(f.background, f, 2, 2, 2)
-    end
-    Inset(f.healthBar, f, INSET + STRIP, INSET, INSET)
-    Inset(f.powerBar, f, INSET, INSET, INSET)
-    Inset(f.statusText, f, INSET + STRIP, INSET, INSET)
-    if f.debuffFrames and f.debuffFrames[1] then Inset(f.debuffFrames[1], f, INSET, INSET, INSET) end
-    if f.dispelDebuffFrames and f.dispelDebuffFrames[1] then
-        Inset(f.dispelDebuffFrames[1], f, INSET + STRIP, INSET, INSET)
-    end
-    -- the strip: level badge, role icon, name
-    local role, name = f.roleIcon, f.name
+    Decorate(f, m)
+    PlaceBars(f, f.healthBar, f.powerBar, m)
+    -- the plate: level badge, role icon, name
+    local role = f.roleIcon
     if role then
         role:ClearAllPoints()
-        role:SetPoint("LEFT", f, "TOPLEFT", INSET + BADGE + 1, -(INSET + STRIP / 2))
+        role:SetPoint("LEFT", f, "TOPLEFT", EDGE + BadgeSize(m) + 1, -(EDGE + m.plate / 2))
+        if role:GetHeight() > m.plate then role:SetSize(m.plate, m.plate) end
     end
-    if name then
-        StyleName(name)
-        name:ClearAllPoints()
-        if role then
-            name:SetPoint("LEFT", role, "RIGHT", 2, 0)
-        else
-            name:SetPoint("LEFT", f, "TOPLEFT", INSET + BADGE + 2, -(INSET + STRIP / 2))
-        end
-        name:SetPoint("RIGHT", f, "TOPRIGHT", -(INSET + 2), -(INSET + STRIP / 2))
+    if f.name then StyleName(f.name, f, role, m) end
+    -- health text in the middle of the bar, in the unit frames' bar font
+    local st = f.statusText
+    if st then
+        st:ClearAllPoints()
+        st:SetPoint("CENTER", f.healthBar, "CENTER", 0, 0)
+        if TextStatusBarText then st:SetFontObject(TextStatusBarText) end
+    end
+    -- the game's aura icons: inside the health bar's corners
+    local hb = f.healthBar
+    if f.debuffFrames and f.debuffFrames[1] then
+        f.debuffFrames[1]:ClearAllPoints()
+        f.debuffFrames[1]:SetPoint("BOTTOMLEFT", hb, "BOTTOMLEFT", 1, 1)
+    end
+    if f.buffFrames and f.buffFrames[1] then
+        f.buffFrames[1]:ClearAllPoints()
+        f.buffFrames[1]:SetPoint("BOTTOMRIGHT", hb, "BOTTOMRIGHT", -1, 1)
+    end
+    if f.dispelDebuffFrames and f.dispelDebuffFrames[1] then
+        f.dispelDebuffFrames[1]:ClearAllPoints()
+        f.dispelDebuffFrames[1]:SetPoint("TOPRIGHT", hb, "TOPRIGHT", -1, -1)
     end
 end
 
@@ -244,6 +269,18 @@ ns.OnLogin(function()
     end
     ev:SetScript("OnEvent", Queue)
     Queue()
+    -- blocks saved at another size (an older version, or your own frame
+    -- changed size since): say how to match them again
+    C_Timer.After(3, function()
+        local f = Members()[1]
+        if not (f and (f:GetWidth() or 0) > 0) then return end
+        local w, h = ns.PartyBlockSize()
+        local k = f:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        if math.abs(f:GetWidth() * k - w) > 3 or math.abs(f:GetHeight() * k - h) > 3 then
+            ns.Print("Party frames are %dx%d; your own frame suits %dx%d. /ibui party on resizes them (reloads).",
+                math.floor(f:GetWidth() * k + 0.5), math.floor(f:GetHeight() * k + 0.5), w, h)
+        end
+    end)
 end)
 
 -------------------------------------------------------------------------------
@@ -258,7 +295,7 @@ local SAMPLES = {
     { class = "ROGUE",   level = 58, health = 0.23, power = 1.00 },
 }
 
-local preview
+local preview, previewKey
 
 local function PowerColor(token)
     local c = PowerBarColor and PowerBarColor[token]
@@ -275,22 +312,14 @@ local function SampleIcon(parent, spellID)
     return t
 end
 
-local function MockBlock(parent, s)
-    local w, h = ns.PARTY_BLOCK.width, ns.PARTY_BLOCK.height
+local function MockBlock(parent, s, w, h)
+    local m = Metrics(h)
     local f = CreateFrame("Frame", nil, parent)
     f:SetSize(w, h)
-    local bg = f:CreateTexture(nil, "BACKGROUND")
-    bg:SetPoint("TOPLEFT", 2, -2)
-    bg:SetPoint("BOTTOMRIGHT", -2, 2)
-    bg:SetColorTexture(BACK[1], BACK[2], BACK[3], BACK[4])
-
+    Decorate(f, m)
     local hb = CreateFrame("StatusBar", nil, f)
-    hb:SetPoint("TOPLEFT", INSET, -(INSET + STRIP))
-    hb:SetPoint("BOTTOMRIGHT", -INSET, INSET + POWER)
     local pb = CreateFrame("StatusBar", nil, f)
-    pb:SetPoint("TOPLEFT", hb, "BOTTOMLEFT", 0, 0)
-    pb:SetPoint("BOTTOMRIGHT", -INSET, INSET)
-    StyleBars(hb, pb)
+    PlaceBars(f, hb, pb, m)
     hb:SetMinMaxValues(0, 1)
     hb:SetValue(s.health)
     pb:SetMinMaxValues(0, 1)
@@ -301,18 +330,14 @@ local function MockBlock(parent, s)
     pb:SetStatusBarColor(PowerColor(token))
 
     local name = f:CreateFontString(nil, "OVERLAY")
-    StyleName(name)
-    name:SetPoint("LEFT", f, "TOPLEFT", INSET + BADGE + 2, -(INSET + STRIP / 2))
-    name:SetPoint("RIGHT", f, "TOPRIGHT", -(INSET + 2), -(INSET + STRIP / 2))
+    StyleName(name, f, nil, m)
     name:SetText(s.name or (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[s.class]) or s.class)
 
-    local text = hb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local text = hb:CreateFontString(nil, "OVERLAY", TextStatusBarText and "TextStatusBarText" or "GameFontHighlightSmall")
     text:SetPoint("CENTER", hb, "CENTER", 0, 0)
     local max = s.maxHealth or 4200
     text:SetFormattedText("%s | %d%%", (AbbreviateNumbers or tostring)(math.floor(max * s.health)),
         math.floor(s.health * 100 + 0.5))
-
-    Rim(f):SetFrameLevel(f:GetFrameLevel() + 4)
 
     -- level badge, as Frames.lua draws it
     local b = CreateFrame("Frame", nil, f)
@@ -335,21 +360,18 @@ local function MockBlock(parent, s)
 
     -- where your HoTs and the buff reminders go (under the left / right corner)
     if s.hot then
-        local t = SampleIcon(f, 774) -- Rejuvenation
-        t:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -3)
+        SampleIcon(f, 774):SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -3) -- Rejuvenation
     end
     if s.missing then
-        local t = SampleIcon(f, 1243) -- Power Word: Fortitude
-        t:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, -3)
+        SampleIcon(f, 1243):SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, -3) -- Power Word: Fortitude
     end
     return f
 end
 
-local function BuildPreview()
-    local p = CreateFrame("Frame", "IronbarkUIPartyPreview", UIParent)
+local function BuildPreview(w, h)
+    local p = CreateFrame("Frame", nil, UIParent)
     p:SetFrameStrata("MEDIUM")
     p:EnableMouse(false)
-    local w = ns.PARTY_BLOCK.width
     local _, myClass = UnitClass("player")
     local list = { {
         class = myClass, level = UnitLevel("player"), health = 1, power = 0.8,
@@ -357,10 +379,10 @@ local function BuildPreview()
     } }
     for _, s in ipairs(SAMPLES) do list[#list + 1] = s end
     for i, s in ipairs(list) do
-        local ok, block = pcall(MockBlock, p, s)
+        local ok, block = pcall(MockBlock, p, s, w, h)
         if ok and block then block:SetPoint("TOPLEFT", p, "TOPLEFT", (i - 1) * w, 0) end
     end
-    p:SetSize(#list * w, ns.PARTY_BLOCK.height)
+    p:SetSize(#list * w, h)
     local label = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     label:SetPoint("BOTTOM", p, "TOP", 0, 6)
     label:SetText("Party frames preview  |cffaaaaaa(/ibui party to close)|r")
@@ -378,20 +400,29 @@ function ns.TogglePartyPreview()
         ns.Print("Not in combat, please.")
         return
     end
-    preview = preview or BuildPreview()
-    -- where the party row sits, at the party frames' scale
+    local w, h = ns.PartyBlockSize()
+    local key = w .. "x" .. h
+    if not preview or previewKey ~= key then
+        preview, previewKey = BuildPreview(w, h), key
+    end
+    -- where the party row sits; UI units, as the blocks at frame size 100%
     local pf = PartyFrame
     preview:ClearAllPoints()
     if pf and pf:GetTop() then
-        preview:SetScale(pf:GetEffectiveScale() / UIParent:GetEffectiveScale())
-        preview:SetPoint("TOP", pf, "TOP", 0, 0)
+        local point, rel, relPoint, x, y = pf:GetPoint(1)
+        local k = pf:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        if point == "TOP" and rel then
+            preview:SetPoint("TOP", rel, relPoint, (x or 0) * k, (y or 0) * k)
+        else
+            preview:SetPoint("TOP", pf, "TOP", 0, 0)
+        end
     else
-        preview:SetScale(1)
         preview:SetPoint("CENTER", UIParent, "CENTER", 0, -150)
     end
     preview:Show()
-    ns.Print(ns.db.partyBlocks and "Party frames preview. /ibui party again to close."
-        or "Party frames preview. To use them: Options > Ironbark UI > Frames > Raid-style party frames (or /ibui party on).")
+    ns.Print(ns.db.partyBlocks and "Party frames preview (%dx%d each). /ibui party again to close."
+        or "Party frames preview (%dx%d each). To use them: Options > Ironbark UI > Frames > Raid-style party frames (or /ibui party on).",
+        w, h)
 end
 
 -- for /ibui debug
@@ -401,10 +432,13 @@ function ns.PartyBlockStats()
         if f:IsShown() then
             shown = shown + 1
             if at == "" and f:GetLeft() then
-                at = (" first=%dx%d @%d,%d"):format(f:GetWidth(), f:GetHeight(), f:GetLeft(), f:GetTop())
+                at = (" first=%dx%d scale=%.2f @%d,%d"):format(math.floor(f:GetWidth() + 0.5),
+                    math.floor(f:GetHeight() + 0.5), f:GetEffectiveScale() / UIParent:GetEffectiveScale(),
+                    math.floor(f:GetLeft()), math.floor(f:GetTop()))
             end
         end
     end
-    return ("partyBlocks: on=%s frames=%d shown=%d cpf=%s%s"):format(tostring(ns.db.partyBlocks),
-        #Members(), shown, tostring(CompactPartyFrame and CompactPartyFrame:IsShown()), at)
+    local w, h = ns.PartyBlockSize()
+    return ("partyBlocks: on=%s want=%dx%d frames=%d shown=%d cpf=%s%s"):format(tostring(ns.db.partyBlocks),
+        w, h, #Members(), shown, tostring(CompactPartyFrame and CompactPartyFrame:IsShown()), at)
 end
