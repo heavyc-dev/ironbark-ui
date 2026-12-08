@@ -581,11 +581,8 @@ local function InstallHooks()
     if type(CompactUnitFrame_UpdateAggroHighlight) == "function" then
         hooksecurefunc("CompactUnitFrame_UpdateAggroHighlight", function(f) pcall(UpdateThreat, f) end)
     end
-    -- the game redraws a frame's auras on each of its aura changes: the
-    -- dispel color follows
-    if type(CompactUnitFrame_UpdateAuras) == "function" then
-        hooksecurefunc("CompactUnitFrame_UpdateAuras", function(f) pcall(UpdateThreat, f) end)
-    end
+    -- (the dispel color follows UNIT_AURA below: on this client the game
+    -- draws raid frame auras itself, with no Lua update to hook)
     if CompactPartyFrame then CompactPartyFrame:HookScript("OnShow", Queue) end
     if CompactRaidFrameContainer then CompactRaidFrameContainer:HookScript("OnShow", Queue) end
 
@@ -599,7 +596,7 @@ local function InstallHooks()
     -- power numbers and threat: straight away, by unit (they change often)
     local pev = CreateFrame("Frame")
     for _, e in ipairs({ "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER", "UNIT_CONNECTION",
-        "UNIT_HEALTH", "UNIT_THREAT_SITUATION_UPDATE", "UNIT_THREAT_LIST_UPDATE",
+        "UNIT_HEALTH", "UNIT_THREAT_SITUATION_UPDATE", "UNIT_THREAT_LIST_UPDATE", "UNIT_AURA",
         "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "GROUP_ROSTER_UPDATE" }) do
         pcall(pev.RegisterEvent, pev, e)
     end
@@ -614,7 +611,10 @@ local function InstallHooks()
             return
         end
         if event == "UNIT_HEALTH" and not UnitIsDeadOrGhost(unit) then return end -- only deaths matter here
-        local threat = event == "UNIT_THREAT_SITUATION_UPDATE"
+        -- the outline (threat, dispel) or the power numbers
+        local threat = event == "UNIT_THREAT_SITUATION_UPDATE" or event == "UNIT_AURA"
+        if event == "UNIT_AURA" and not (ns.db.dispelOutline
+            and (unit:match("^party%d$") or unit:match("^raid%d+$") or unit == "player")) then return end
         for _, f in ipairs(threat and AllBlocks() or PartyMembers()) do
             local u = f.displayedUnit or f.unit
             if u and (u == unit or UnitIsUnit(u, unit)) then
