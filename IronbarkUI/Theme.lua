@@ -154,8 +154,10 @@ local function BuildGhost(bar)
     if ghost then return end
     ghost = CreateFrame("Frame", nil, UIParent)
     ghost:SetAllPoints(bar)
-    ghost:SetFrameStrata(bar:GetFrameStrata())
-    ghost:SetFrameLevel(math.max(bar:GetFrameLevel() - 1, 0))
+    -- with the unit frames, not the cast bar's own layer: that one is HIGH, as
+    -- high as the options and other menus, which is fine for a bar up only
+    -- while casting but put this always-shown copy on top of them
+    ghost:SetFrameStrata("MEDIUM")
     -- only the bar's own background and border: everything else on a cast bar
     -- (name plate, glows, flash, shield, spark) made a mess when copied
     local wanted = {}
