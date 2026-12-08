@@ -365,6 +365,8 @@ local function Members()
     local function add(f) if f then members[#members + 1] = f end end
     add(PlayerFrame) -- your own frame too, solo or grouped
     for _, f in ipairs(ns.ClassicPartyMembers and ns.ClassicPartyMembers() or {}) do add(f) end
+    -- raid-style party and raid frames: Better Native Frames has its own icons there
+    if ns.NativeFramesLoaded() then return members end
     for i = 1, 5 do add(_G["CompactPartyFrameMember" .. i]) end
     if IsInRaid() then
         -- raid frames: named by group, or flat when groups are combined
@@ -912,6 +914,7 @@ local function HotFrames()
     local list = {}
     if PlayerFrame and PlayerFrame.unit then list[#list + 1] = PlayerFrame end
     for _, m in ipairs(ns.ClassicPartyMembers and ns.ClassicPartyMembers() or {}) do list[#list + 1] = m end
+    if ns.NativeFramesLoaded() then return list end -- Better Native Frames has its own there
     if ns.db.partyBlocks and ns.PartyBlockMembers then
         for _, m in ipairs(ns.PartyBlockMembers()) do list[#list + 1] = m end
     end
