@@ -233,8 +233,10 @@ local function Build()
 
     Checkbox("gatherPopups", "Gathering pop-ups",
         "What you skin, mine, pick or fish flashes mid-screen like quest progress does: \"Light Leather +2 (14)\", the bracket being how many you now carry. Gathering skill-ups too.")
+    Checkbox("craftPopups", "Crafting pop-ups",
+        "What you make flashes the same way: \"Linen Bandage +1 (12)\", in the item's quality color. Skill-ups in crafting professions, Cooking and First Aid too: \"Tailoring: 87\".")
     Checkbox("lootPopups", "Loot pop-ups",
-        "Everything else you pick up flashes the same way, the name in the item's quality color: drops, quest rewards, things you buy or craft.")
+        "Everything else you pick up flashes the same way, the name in the item's quality color: drops, quest rewards, things you buy.")
 
     Page("Minimap & meters")
     Header("Minimap")
