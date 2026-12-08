@@ -1,6 +1,36 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
+
+- Party blocks: Blizzard's raid-style party frames in the native look: gold
+  rim, classic bar texture, gold name strip with class icon and level, mana /
+  rage / energy numbers. Option, off by default; /ibui party previews it.
+- Raid frames in the same look (90 x 46), with your HoTs and buff reminders
+  inside the corners. Outlines take threat colors, and a debuff you can
+  remove colors the outline by its type.
+- Target of target, focus (above the target, with its cast bar) and pet
+  (left of your frame): small frames in the same look. Each is an option.
+- Party size slider (90-110%), and /ibui demo shows the party, raid and small
+  frames with made-up teammates.
+- Cast bars: target, focus and enemy nameplate cast bars in your spell
+  colors. Tooltips in the Ironbark look (option).
+- Layout: player, cast bar and target row 30 lower; pet action bar placed.
+  Login offers the updated layout.
+- Buff icons: a clicked icon clears in combat once the cast lands.
+- Copy chat: pick messages from a list colored as in chat.
+- Crafting pop-ups: what you make, and skill-ups in crafting professions,
+  Cooking and First Aid, flash mid-screen like the gathering ones (option).
+- Better Native Frames: when it's loaded, Ironbark leaves the party / raid
+  look, the small frames and the buff icons on party / raid frames to it.
+- Fixed: "the game refused ChatFrame1:EnableMouse()" when chat faded in or
+  out during a fight.
+- Fixed: the always-shown cast bar sat on top of the settings menus.
+- Fixed: errors when the game hides combat values (buff icons, meters, small
+  frames, cast bar colors).
+- Options asked for during a fight open when it ends.
+- Support: Lua errors from Ironbark's own code are saved for support even
+  with Lua errors switched off; /ibui trace turns the game's taint log on
+  or off.
 
 - Druid bar spells: Insect Swarm on Shift+2, next to Moonfire on 2, so both
   DoTs open a fight on one finger. Thorns moves to Shift+3 and Remove Curse,
