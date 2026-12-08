@@ -6,8 +6,8 @@
 --  as part of the game rather than blocks from another UI:
 --    * the same size: as wide as your health bar, with a name plate, health
 --      bar and power bar as tall as yours (measured from the live frame)
---    * the same bar texture, square bronze edges and dark seams between the
---      plate and the bars, the name in gold on the plate
+--    * the same bar texture, each piece in its own thin bronze outline with
+--      rounded corners, the name in gold on its plate
 --    * a round class icon (the game's own class circles) at the plate's left
 --      end, the level at its right end, colored by difficulty
 --    * Blizzard's thin raid borders and the party box around them hidden
@@ -23,8 +23,8 @@
 -------------------------------------------------------------------------------
 local _, ns = ...
 
-local EDGE   = 2    -- outer bronze line + dark line, frame edge to the bars
-local SEAM   = 1    -- dark line between plate, health and power
+local EDGE   = 2    -- frame edge to the bars: room for their rounded outline
+local SEAM   = 3    -- plate to health to power: their outlines just meet
 local BAR    = "Interface\\TargetingFrame\\UI-StatusBar"
 local BRONZE = { 0.62, 0.5, 0.3 }        -- the edge of your own frame's bars
 local DARK   = { 0.06, 0.05, 0.03, 0.95 }
@@ -150,24 +150,40 @@ end
 --  Drawing, shared by the real frames and the preview: a dark fill, a bronze
 --  outline, the name plate. All on the frame itself, under its bars.
 -------------------------------------------------------------------------------
-local function Line(f)
-    local t = f:CreateTexture(nil, "BORDER", nil, 2)
-    t:SetColorTexture(BRONZE[1], BRONZE[2], BRONZE[3], 1)
-    return t
+-- A rounded bronze outline around one piece (plate, health or power), like
+-- the edge around each of your own frame's bars: the tooltip edge drawn thin,
+-- over the piece so its square corners sit under the curve.
+local ROUND = "Interface\\Tooltips\\UI-Tooltip-Border"
+local OUT = 2 -- outline reaches this far past the piece
+
+local function Outline(f, d, key, piece)
+    local o = d[key]
+    if not o then
+        o = CreateFrame("Frame", nil, f, BackdropTemplateMixin and "BackdropTemplate" or nil)
+        o:EnableMouse(false)
+        if o.SetBackdrop then
+            o:SetBackdrop({ edgeFile = ROUND, edgeSize = 8 })
+            o:SetBackdropBorderColor(BRONZE[1], BRONZE[2], BRONZE[3])
+        end
+        d[key] = o
+    end
+    o:SetFrameLevel(f:GetFrameLevel() + 6) -- over the bars, under the icons and level
+    o:ClearAllPoints()
+    o:SetPoint("TOPLEFT", piece, "TOPLEFT", -OUT, OUT)
+    o:SetPoint("BOTTOMRIGHT", piece, "BOTTOMRIGHT", OUT, -OUT)
+    return o
 end
 
 local function Decorate(f, m)
     local d = f.__ibuiDeco
     if not d then
         d = {}
+        -- dark behind the pieces only, so nothing square shows past the
+        -- rounded corners
         d.fill = f:CreateTexture(nil, "BACKGROUND", nil, -7)
-        d.fill:SetAllPoints(f)
+        d.fill:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE, -EDGE)
+        d.fill:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -EDGE, EDGE)
         d.fill:SetColorTexture(DARK[1], DARK[2], DARK[3], DARK[4])
-        d.top, d.bottom, d.left, d.right = Line(f), Line(f), Line(f), Line(f)
-        d.top:SetPoint("TOPLEFT") d.top:SetPoint("TOPRIGHT") d.top:SetHeight(1)
-        d.bottom:SetPoint("BOTTOMLEFT") d.bottom:SetPoint("BOTTOMRIGHT") d.bottom:SetHeight(1)
-        d.left:SetPoint("TOPLEFT") d.left:SetPoint("BOTTOMLEFT") d.left:SetWidth(1)
-        d.right:SetPoint("TOPRIGHT") d.right:SetPoint("BOTTOMRIGHT") d.right:SetWidth(1)
         d.plate = f:CreateTexture(nil, "BORDER", nil, 1)
         d.plate:SetTexture(BAR)
         d.plate:SetVertexColor(PLATE[1], PLATE[2], PLATE[3])
@@ -176,19 +192,27 @@ local function Decorate(f, m)
     d.plate:ClearAllPoints()
     d.plate:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE, -EDGE)
     d.plate:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -EDGE, -(EDGE + m.plate))
+    Outline(f, d, "plateEdge", d.plate)
     return d
 end
 
 local function PlaceBars(f, health, power, m)
+    local d = f.__ibuiDeco
     health:ClearAllPoints()
     health:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE, -(EDGE + m.plate + SEAM))
     health:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -EDGE, EDGE + m.power + SEAM)
     health:SetStatusBarTexture(BAR)
+    if d then Outline(f, d, "healthEdge", health) end
     if power then
         power:ClearAllPoints()
         power:SetPoint("TOPLEFT", f, "BOTTOMLEFT", EDGE, EDGE + m.power)
         power:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -EDGE, EDGE)
         power:SetStatusBarTexture(BAR)
+        if d then
+            Outline(f, d, "powerEdge", power)
+            -- no power bar shown (the game hides it for some): no outline either
+            d.powerEdge:SetShown(power:IsShown())
+        end
     end
 end
 
