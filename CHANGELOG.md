@@ -1,5 +1,68 @@
 # Changelog
 
+## 1.2.0
+
+- Party blocks: Blizzard's raid-style party frames in the native look: gold
+  rim, classic bar texture, gold name strip with class icon and level, mana /
+  rage / energy numbers. Option, off by default; /ibui party previews it.
+- Raid frames in the same look (90 x 46), with your HoTs and buff reminders
+  inside the corners. Outlines take threat colors, and a debuff you can
+  remove colors the outline by its type.
+- Target of target, focus (above the target, with its cast bar) and pet
+  (left of your frame): small frames in the same look. Each is an option.
+- Party size slider (90-110%), and /ibui demo shows the party, raid and small
+  frames with made-up teammates.
+- Cast bars: target, focus and enemy nameplate cast bars in your spell
+  colors. Tooltips in the Ironbark look (option).
+- Layout: player, cast bar and target row 30 lower; pet action bar placed.
+  Login offers the updated layout.
+- Buff icons: a clicked icon clears in combat once the cast lands.
+- Copy chat: pick messages from a list colored as in chat.
+- Crafting pop-ups: what you make, and skill-ups in crafting professions,
+  Cooking and First Aid, flash mid-screen like the gathering ones (option).
+- Better Native Frames: when it's loaded, Ironbark leaves the party / raid
+  look, the small frames and the buff icons on party / raid frames to it.
+- Fixed: "the game refused ChatFrame1:EnableMouse()" when chat faded in or
+  out during a fight.
+- Fixed: the always-shown cast bar sat on top of the settings menus.
+- Fixed: errors when the game hides combat values (buff icons, meters, small
+  frames, cast bar colors).
+- Options asked for during a fight open when it ends.
+- Support: Lua errors from Ironbark's own code are saved for support even
+  with Lua errors switched off; /ibui trace turns the game's taint log on
+  or off.
+
+- Druid bar spells: Insect Swarm on Shift+2, next to Moonfire on 2, so both
+  DoTs open a fight on one finger. Thorns moves to Shift+3 and Remove Curse,
+  Cure Poison and Rebirth each slide one key right; Hibernate is no longer
+  placed on the bars. Run "Bar spells" again to apply it.
+
+- Bank: Ironbark's own bank window, built like the bag window: search,
+  Sections view, pins, drag to rearrange and the category sort. Its Bank bags
+  button shows the game's own bank window for buying slots and swapping bank
+  bags. Option under Bags; on by default.
+- Bags and bank: a cog in each window for its settings: view, columns (8 to
+  14), slot size, stacking, item levels, keyring, expand every section, reset
+  the window position, and reset pins / junk marks / sections (asks first,
+  can be undone from the same menu).
+- Options: Frames, Bags, Chat & quests and Minimap & meters are now sub-pages
+  under Ironbark UI; the main page is setup only.
+
+- Bags: search box; items that don't match fade (a section name matches its
+  items).
+- Bags: pin items to a Pinned section at the top (the Hearthstone starts
+  there), mark any item as junk, or keep an item in a section you choose.
+  Hold Alt and click to pin, Alt-right-click for the menu, or drop an item on
+  a section title.
+- Bags: in Sections view, drag an item onto another to put it in front of it
+  (onto the empty slot ending a section: at its end); dragging into another
+  section moves it there. The broom puts everything back in the usual order.
+- Bags: the footer shows used/total slots.
+- Bags: Sell junk button at merchants (grey items and what you marked).
+- Bags: item levels on weapons and armor (option), stacks of the same item
+  shown as one in Sections view, sections collapse on a click, and the
+  keyring as a section (key button).
+
 ## 1.1.9
 
 - Apply: no more "Interface action failed". Bar spells are picked up by the

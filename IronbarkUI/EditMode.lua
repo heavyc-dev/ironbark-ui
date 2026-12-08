@@ -156,7 +156,8 @@ local BAR_FRAME = {
     ExtraBar1 = "MultiBar5", ExtraBar2 = "MultiBar6", ExtraBar3 = "MultiBar7",
     StanceBar = "StanceBar", PetActionBar = "PetActionBar",
 }
-local UNIT_FRAME = { Player = "PlayerFrame", Target = "TargetFrame", Focus = "FocusFrame", Party = "PartyFrame" }
+local UNIT_FRAME = { Player = "PlayerFrame", Target = "TargetFrame", Focus = "FocusFrame", Party = "PartyFrame",
+    Raid = "CompactRaidFrameContainer" }
 
 -- Stacked bars: each bar frame has its own padding around its buttons (Action
 -- Bar 1 carries extra art space), so equal anchor gaps don't look equal.
@@ -214,6 +215,29 @@ local function StackedOffset(selfName, belowName, gap)
     if not (belowTop and selfBottom) then return nil end
     -- anchor offsets are in the anchored frame's own scale
     return (gap - belowTop - selfBottom) / selfScale
+end
+
+-- Party frames as raid-style blocks (PartyBlocks.lua) or Blizzard's classic
+-- ones. Same system, so the spot they sit in doesn't change; blocks go in a
+-- row, like the classic row.
+local function SetPartyStyle(sys, baseSys, blocks)
+    local E = "EditModeUnitFrameSetting"
+    SetSetting(sys, "UseRaidStylePartyFrames", E, blocks and 1 or 0)
+    if not blocks then
+        -- the classic frames' own size back (blocks use 100%)
+        local party = ns.presets.ironbark.unitFrames.Party
+        if party and party.frameSize then
+            SetSlider(sys, baseSys, "FrameSize", E, party.frameSize, FRAME_SIZE, "PartyFrame")
+        end
+        return
+    end
+    SetSetting(sys, "UseHorizontalGroups", E, 1)
+    SetSetting(sys, "ShowPartyFrameBackground", E, 0) -- our own edges instead
+    -- 100%, so a block unit is a UI unit and they match your own frame
+    SetSlider(sys, baseSys, "FrameSize", E, 100, FRAME_SIZE, "PartyFrame")
+    local w, h = ns.PartyBlockSize()
+    SetSlider(sys, baseSys, "FrameWidth", E, w, PARTY_W, "PartyFrame")
+    SetSlider(sys, baseSys, "FrameHeight", E, h, PARTY_H, "PartyFrame")
 end
 
 local function ApplyPresetToLayout(layout, base, preset)
@@ -282,6 +306,7 @@ local function ApplyPresetToLayout(layout, base, preset)
             if cfg.frameSize then
                 SetSlider(sys, baseSys, "FrameSize", "EditModeUnitFrameSetting", cfg.frameSize, FRAME_SIZE, UNIT_FRAME[key])
             end
+            if key == "Party" and ns.db.partyBlocks then SetPartyStyle(sys, baseSys, true) end
         end
     end
 
@@ -442,7 +467,9 @@ end)
 local function ApplyCVars(preset)
     ns.ApplyUIScale()
     local party = preset.unitFrames.Party
-    if party and party.raidStyle ~= nil then
+    if ns.db.partyBlocks then
+        SetCVar("useCompactPartyFrames", "1")
+    elseif party and party.raidStyle ~= nil then
         SetCVar("useCompactPartyFrames", party.raidStyle and "1" or "0")
     end
     if ns.db.classColors then
@@ -559,6 +586,67 @@ function ns.ApplyPreset(key)
 end
 
 -------------------------------------------------------------------------------
+--  Party frames: blocks or classic, on the layout in use (never one of
+--  Blizzard's presets, which can't be saved over). Out of combat; reloads.
+-------------------------------------------------------------------------------
+function ns.SetPartyBlocks(on)
+    if InCombatLockdown() then
+        ns.Print("Not in combat, please.")
+        return false
+    end
+    if EditModeOpen() then
+        ns.Print("Close Edit Mode first.")
+        return false
+    end
+    if not (C_EditMode and C_EditMode.SaveLayouts and Enum and Enum.EditModeSystem) then
+        ns.Print("Edit Mode API not available on this client.")
+        return false
+    end
+    local info, presetCount, modern = LayoutsForSave()
+    if not info then
+        ns.Print("Edit Mode layouts not ready yet; try again in a moment.")
+        return false
+    end
+    local active = info.activeLayout
+    local layout = info.layouts[active]
+    if not layout or active <= presetCount then
+        ns.Print("Your Edit Mode layout is one of Blizzard's own, which can't be changed. Apply Ironbark's screen layout first (Options > Ironbark UI > Screen layout).")
+        return false
+    end
+    local UF, idx = Enum.EditModeSystem.UnitFrame, Enum_("EditModeUnitFrameSystemIndices", "Party")
+    local sys = idx and FindSystem(layout, UF, idx)
+    if not sys then
+        ns.Print("Couldn't find the party frames in your Edit Mode layout.")
+        return false
+    end
+    wipe(skipped)
+    SetPartyStyle(sys, idx and FindSystem(modern, UF, idx), on)
+    C_EditMode.SaveLayouts(info)
+    C_EditMode.SetActiveLayout(active)
+
+    SetCVar("useCompactPartyFrames", on and "1" or "0")
+    -- the health number on the blocks (Frames.lua writes it as 961 | 100%);
+    -- the player's own choice comes back with classic frames
+    if on then
+        if ns.db.partyBlocksHealthText == nil then
+            ns.db.partyBlocksHealthText = GetCVar("raidFramesHealthText") or false
+        end
+        pcall(SetCVar, "raidFramesHealthText", "health")
+        if ns.db.classColors then SetCVar("raidFramesDisplayClassColor", "1") end
+        SetCVar("raidFramesDisplayPowerBars", "1")
+        SetCVar("raidFramesDisplayOnlyHealerPowerBars", "0")
+    elseif ns.db.partyBlocksHealthText ~= nil then
+        if ns.db.partyBlocksHealthText then pcall(SetCVar, "raidFramesHealthText", ns.db.partyBlocksHealthText) end
+        ns.db.partyBlocksHealthText = nil
+    end
+
+    ns.db.partyBlocks = on and true or false
+    ns.db.skippedSettings = #skipped > 0 and table.concat(skipped, ", ") or nil
+    ns.Reload(on and "Party frames switched to blocks." or "Classic party frames are back.")
+    return true
+end
+
+-------------------------------------------------------------------------------
 --  Revert: put back the Edit Mode layout, bars and CVars from before the first
 --  apply, and delete the "Ironbark UI" layout. Needed because layouts and some
 --  CVars live on Blizzard's servers, so restoring WTF files alone won't undo them.
@@ -567,7 +655,7 @@ ns.REVERT_CVARS = {
     "useUiScale", "uiScale", "useCompactPartyFrames", "raidFramesDisplayClassColor",
     "statusText", "statusTextDisplay", "combinedBags", "expandBagBar",
     "raidFramesDisplayPowerBars", "raidFramesDisplayOnlyHealerPowerBars",
-    "autoLootDefault", "ActionButtonUseKeyHeldSpell",
+    "autoLootDefault", "ActionButtonUseKeyHeldSpell", "raidFramesHealthText", "showTargetOfTarget",
 }
 
 function ns.Revert()
@@ -611,6 +699,8 @@ function ns.Revert()
     if r.bars and next(r.bars) then ApplyBarToggles(r.bars) end
 
     ns.db.revert = nil
+    ns.db.partyBlocks = false -- the layout they lived in is gone
+    ns.db.partyBlocksHealthText = nil
     ns.db.appliedOnce = true -- don't prompt again after reverting
     ns.Print("Reverted. Reloading...")
     ns.Reload()

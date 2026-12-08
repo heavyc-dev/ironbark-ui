@@ -282,8 +282,10 @@ local LAYOUTS = {
             S("Cat Form"), S("Travel Form"), ATT,
         } },
         { slot = 61, list = { -- Bar 2 (middle, Shift)
-            S("Mark of the Wild"), S("Thorns"), S("Remove Curse"),
-            S("Cure Poison"), S("Rebirth"), S("Hibernate"),
+            -- Shift+2 pairs with Moonfire on 2: both DoTs open every fight on one finger.
+            -- (Hibernate gave up its key for Insect Swarm; it stays in the spellbook.)
+            S("Mark of the Wild"), S("Insect Swarm"), S("Thorns"),
+            S("Remove Curse"), S("Cure Poison"), S("Rebirth"),
             S("Revive"), S("Skysight"), S("Faerie Fire"),
             S("Walk on Air"), S("Teleport: Moonglade"), I("Hearthstone"),
         } },

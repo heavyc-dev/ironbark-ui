@@ -23,12 +23,23 @@ ns.defaults = {
     buffReminders     = true,     -- missing-buff icons on you, party and raid frames
     buffCombat        = true,     -- ...kept up (and clickable) in combat
     hotIcons          = true,     -- your HoTs under the left side of party frames
+    partyBlocks       = false,    -- raid-style party frames in the native look (PartyBlocks.lua)
+    partyBlockScale   = 1,        -- their size next to your own frame's bars (0.9 - 1.1)
+    raidBlocks        = true,     -- raid frames in the same look
+    dispelOutline     = true,     -- party / raid outline in the color of a debuff you can remove
+    totFrame          = true,     -- Ironbark's target of target, right of the target frame
+    focusFrame        = true,     -- Ironbark's focus frame, above the target frame
+    petFrame          = true,     -- Ironbark's pet frame, left of your own frame
+    tooltipStyle      = true,     -- bronze tooltip edge, class-colored names and health bar
     combinedBags      = true,     -- one bag window
+    bagItemLevels     = true,     -- item level on weapons and armor in the bag window
+    bankWindow        = true,     -- Ironbark's bank window (needs combinedBags)
     chatPolish        = true,     -- master switch for every chat* below
     chatAutoHide      = true,     -- chat fades away 30s after the last activity that matters
     questTracker      = true,     -- Ironbark's own quest tracker
     gatherPopups      = true,     -- "Light Leather +2 (14)" mid-screen when you gather
     lootPopups        = true,     -- the same for everything else you loot
+    craftPopups       = true,     -- what you craft, and crafting / cooking / first aid skill-ups
     minimapCollect    = true,     -- addon minimap buttons in one slide-out button
     meters            = true,     -- small damage + healing meters (instances / combat only)
     meterSession      = "overall", -- meters: "overall" (since reset) or "current" (this fight)
@@ -44,6 +55,11 @@ ns.defaults = {
     classTheme        = true,     -- class crest as the bag window portrait
     bagView           = "bags",   -- "bags" = real slot order, "sections" = grouped
     bagBarOpen        = false,    -- bag bar next to the micro menu starts collapsed
+    bagStack          = true,     -- Sections view: stacks of the same item shown as one
+    bagKeys           = false,    -- keyring section (the key button in the bag window)
+    bankView          = "bags",   -- the bank window's view, like bagView
+    bagColumns        = 10,       -- slots per row, bag and bank windows (the cog)
+    bagSlotSize       = 37,       -- slot size in pixels (the cog: 32 / 37 / 42)
     chatShortTags     = true,     -- [T] [G] [P] instead of long channel names
     chatHideButtons   = true,     -- side buttons on mouseover only
     chatClearBg       = true,     -- background on mouseover only
@@ -137,6 +153,39 @@ blocked:SetScript("OnEvent", function(_, event, addon, func)
 end)
 
 -------------------------------------------------------------------------------
+--  Lua errors in Ironbark's own code outside ns.Try (event handlers, hooks,
+--  timers) go to the game's error handler, which shows nothing while
+--  "Display Lua errors" is off. Keep them in errorLog as well, then hand every
+--  error on, unchanged, to the handler that was there before.
+-------------------------------------------------------------------------------
+local MINE = "AddOns/IronbarkUI/"
+local errorCount = {}
+local function NoteLuaError(msg)
+    local text = tostring(msg)
+    local stack = debugstack and debugstack(4, 12, 0) or ""
+    if not (text:find(MINE, 1, true) or stack:find(MINE, 1, true)) then return end
+    local first = text:match("^[^\n]*") or text
+    errorCount[first] = (errorCount[first] or 0) + 1
+    if errorCount[first] > 3 then return end -- one that repeats: the first few are enough
+    local log = ns.db and ns.db.errorLog
+    if log then
+        log[#log + 1] = ("%s | lua error | %s\n%s"):format(date("%m/%d %H:%M:%S"), text, stack)
+        while #log > 30 do table.remove(log, 1) end
+    end
+    if errorCount[first] == 1 and GetCVar("scriptErrors") ~= "1" then
+        print("|cff8fbc5aIronbark UI|r: |cffff5555error|r " .. first .. " (noted for support)")
+    end
+end
+
+if seterrorhandler and geterrorhandler then
+    local previous = geterrorhandler()
+    pcall(seterrorhandler, function(msg, ...)
+        pcall(NoteLuaError, msg)
+        if previous then return previous(msg, ...) end
+    end)
+end
+
+-------------------------------------------------------------------------------
 --  Combat queue: protected work (Edit Mode writes, frame anchors) waits for
 --  PLAYER_REGEN_ENABLED. Keyed so repeated requests collapse into one.
 -------------------------------------------------------------------------------
@@ -156,6 +205,12 @@ end
 local initCallbacks = {}
 function ns.OnLogin(fn) initCallbacks[#initCallbacks + 1] = fn end
 
+-- Better Native Frames (the stand-alone version of the party / raid look and
+-- the small frames) is loaded: Ironbark leaves those frames to it
+function ns.NativeFramesLoaded()
+    return C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("BetterNativeFrames") or false
+end
+
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("ADDON_LOADED")
 ev:RegisterEvent("PLAYER_LOGIN")
@@ -166,7 +221,8 @@ ev:SetScript("OnEvent", function(_, event, arg1)
         -- settings for features that were removed
         for _, k in ipairs({ "woodFrames", "moonBackplate", "fadeStacks", "castTexture", "chatAltMenu",
             "lStacks", "barGap", "textAlways", "mirrorTarget", "partyAlwaysShow", "partyCentered",
-            "partyStyle", "preset", "debug", "barDump" }) do
+            "partyStyle", "preset", "debug", "barDump",
+            "manaRegenFlow", "manaShow", "manaLabels", "manaPos", "manaPeak", "manaSet" }) do
             IronbarkUIDB[k] = nil
         end
         -- tooltips-follow-mouse became the default (0.2.1)
@@ -212,11 +268,14 @@ local HELP = {
     { "/ibui arrange [undo]", "your class's bar layout" },
     { "/ibui keybinds [undo]", "1-5 Q E R F Z X Tab, Shift and Ctrl rows" },
     { "/ibui chatsetup [undo]", "chat tabs: General, Combat Log, Social, World, Loot" },
-    { "/ibui copy", "open the current chat tab's text to copy (Ctrl+C)" },
+    { "/ibui copy", "list the current chat tab's recent messages; pick some, Ctrl+C" },
     { "/ibui meters", "show / hide the meters now" },
     { "/ibui buffs test", "preview every buff reminder icon" },
+    { "/ibui demo", "show the party, raid and target-of-target looks without a group" },
+    { "/ibui party on|off", "raid-style party frames on / off (reloads)" },
     { "/ibui probe", "support: 40s of notes on heals and auras, saved on /reload" },
     { "/ibui debug", "save diagnostics (then /reload)" },
+    { "/ibui trace", "turn the game's taint log on or off (for blocked-action reports)" },
     { "/ibui bars", "save what's on every action slot (then /reload)" },
     { "/ibui reset", "Ironbark's options back to defaults (keeps your saved copies)" },
     { "/ibui help", "this list" },
@@ -251,6 +310,14 @@ SlashCmdList.IRONBARKUI = function(msg)
         end
     elseif cmd == "copy" then
         if ns.CopyChat then ns.CopyChat() end
+    elseif cmd == "party" then
+        if arg == "on" or arg == "off" then
+            if ns.SetPartyBlocks then ns.SetPartyBlocks(arg == "on") end
+        elseif ns.ToggleDemo then
+            ns.ToggleDemo()
+        end
+    elseif cmd == "demo" then
+        if ns.ToggleDemo then ns.ToggleDemo() end
     elseif cmd == "buffs" and arg == "test" then
         if ns.ToggleBuffTest then ns.ToggleBuffTest() end
     elseif cmd == "probe" then
@@ -263,6 +330,12 @@ SlashCmdList.IRONBARKUI = function(msg)
         ns.DumpBars()
     elseif cmd == "keybinds" then
         if arg == "undo" then ns.UndoKeybinds() else StaticPopup_Show("IRONBARKUI_KEYBINDS") end
+    elseif cmd == "trace" then
+        -- the game writes Logs/taint.log: which addon code made Blizzard's untrusted
+        local on = GetCVar("taintLog") ~= "1"
+        SetCVar("taintLog", on and "1" or "0")
+        ns.Print(on and "Taint log on: it fills Logs/taint.log as you play (written out on /reload or logout). /ibui trace again to turn it off."
+            or "Taint log off.")
     elseif cmd == "debug" then
         ns.Debug()
     elseif cmd == "layout" then

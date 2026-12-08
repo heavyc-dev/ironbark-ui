@@ -25,6 +25,9 @@ local _, ns = ...
 
 local _, CLASS = UnitClass("player")
 local ICON, PAD = 20, 2 -- about the size of target frame auras
+local RAID_ICON = 0.7    -- inside raid frames: 14 instead of 20
+
+local function IsRaidBlock(m) return ns.IsRaidBlock and ns.IsRaidBlock(m) end
 local isSecret = issecretvalue or function() return false end
 
 local MANA_CLASSES = {
@@ -234,6 +237,12 @@ local function Holder(member)
         -- the health/mana bars
         local below = member.manabar
         h:SetPoint("TOPRIGHT", below, "BOTTOMRIGHT", 0, -3)
+    elseif ns.IsPartyBlock and ns.IsPartyBlock(member) then
+        -- party block: under its bottom-right corner, as on the classic frames
+        h:SetPoint("TOPRIGHT", member, "BOTTOMRIGHT", 0, -3)
+    elseif IsRaidBlock(member) and member.healthBar then
+        -- raid frame in our look: inside the health bar's bottom-right corner
+        h:SetPoint("BOTTOMRIGHT", member.healthBar, "BOTTOMRIGHT", -1, 1)
     else
         -- raid-style block: inside its bottom-right corner
         h:SetPoint("BOTTOMRIGHT", member, "BOTTOMRIGHT", -3, 3)
@@ -302,6 +311,8 @@ local function GlowOff(f)
 end
 
 
+local BuffClicked -- set further down: a reminder icon was clicked
+
 -- Each icon is a secure spell button: click to cast the buff on that unit.
 -- Created, configured and shown only out of combat.
 local function Icon(h, i)
@@ -335,6 +346,7 @@ local function Icon(h, i)
         f:SetPoint("RIGHT", h.icons[i - 1], "LEFT", -PAD, 0)
     end
     f:HookScript("OnHide", GlowOff)
+    f:SetScript("PostClick", function(self) if BuffClicked then BuffClicked(self) end end)
     h.icons[i] = f
     return f
 end
@@ -353,6 +365,8 @@ local function Members()
     local function add(f) if f then members[#members + 1] = f end end
     add(PlayerFrame) -- your own frame too, solo or grouped
     for _, f in ipairs(ns.ClassicPartyMembers and ns.ClassicPartyMembers() or {}) do add(f) end
+    -- raid-style party and raid frames: Better Native Frames has its own icons there
+    if ns.NativeFramesLoaded() then return members end
     for i = 1, 5 do add(_G["CompactPartyFrameMember" .. i]) end
     if IsInRaid() then
         -- raid frames: named by group, or flat when groups are combined
@@ -369,7 +383,7 @@ end
 local function FitHolder(h, m)
     local ref = TargetFrame or UIParent
     local ms = m:GetEffectiveScale()
-    if ms and ms > 0 then h:SetScale(ref:GetEffectiveScale() / ms) end
+    if ms and ms > 0 then h:SetScale(ref:GetEffectiveScale() / ms * (IsRaidBlock(m) and RAID_ICON or 1)) end
 end
 
 local HideDispelEngines -- combat's debuff displays (below)
@@ -715,13 +729,40 @@ if type(PartyMemberFrame_RefreshBuffs) == "function" then
     hooksecurefunc("PartyMemberFrame_RefreshBuffs", function(m) if m then HidePartyAuras(m) end end)
 end
 
+-- The same on the party blocks (PartyBlocks.lua): the game's buff icons in
+-- the corner double up with ours. Its debuffs stay: they sit inside the
+-- block, and show what you can't remove too.
+-- Raid frames in our look the same; there our HoTs take the top-right
+-- corner, so the game's dispellable-debuff icons there make way (its debuff
+-- icons bottom left still show them, with their type-colored border).
+local HOTS -- below
+local function HideBlockBuffs(f)
+    if not (ns.db.buffReminders or ns.db.hotIcons) then return end
+    local party = ns.db.partyBlocks and ns.IsPartyBlock and ns.IsPartyBlock(f)
+    local raid = not party and IsRaidBlock(f)
+    if not (party or raid) then return end
+    for _, b in ipairs(f.buffFrames or {}) do b:Hide() end
+    if raid and ns.db.hotIcons and HOTS[CLASS] then
+        for _, b in ipairs(f.dispelDebuffFrames or {}) do b:Hide() end
+    end
+end
+ns.OnLogin(function()
+    if not (ns.db.partyBlocks or ns.db.raidBlocks) then return end
+    for _, fn in ipairs({ "CompactUnitFrame_UpdateAuras", "CompactUnitFrame_UpdateBuffs" }) do
+        if type(_G[fn]) == "function" then
+            hooksecurefunc(fn, function(f) pcall(HideBlockBuffs, f) end)
+        end
+    end
+end)
+
 -------------------------------------------------------------------------------
---  Your HoTs: under the left side of your own frame and each classic party frame
---  (mirroring the reminders on the right), with a timer sweep. Display only,
+--  Your HoTs: under the left side of your own frame and each party frame
+--  (mirroring the reminders on the right); inside the top-right corner of raid
+--  frames in our look, smaller. With a timer sweep. Display only,
 --  so they keep updating in combat. Asked for by name with the PLAYER filter
 --  (= cast by you), which works in combat; timers only when readable.
 -------------------------------------------------------------------------------
-local HOTS = {
+HOTS = {
     DRUID  = { 774, 8936 },   -- Rejuvenation, Regrowth
     PRIEST = { 139, 17 },     -- Renew, Power Word: Shield
 }
@@ -745,7 +786,12 @@ local function HotHolder(m)
     local h = hotHolders[m]
     if h then return h end
     h = CreateFrame("Frame", nil, m)
-    h:SetPoint("TOPLEFT", m.manabar or m, m.manabar and "BOTTOMLEFT" or "BOTTOMLEFT", 0, -3)
+    if IsRaidBlock(m) and m.healthBar then
+        h.raid = true -- inside the top-right corner, growing left
+        h:SetPoint("TOPRIGHT", m.healthBar, "TOPRIGHT", -1, -1)
+    else
+        h:SetPoint("TOPLEFT", m.manabar or m, "BOTTOMLEFT", 0, -3)
+    end
     h:SetSize(ICON, ICON)
     h:SetFrameLevel(m:GetFrameLevel() + 10)
     h:EnableMouse(false)
@@ -769,7 +815,9 @@ local function HotIcon(h, i)
     f.cd:SetDrawEdge(false)
     if f.cd.SetHideCountdownNumbers then f.cd:SetHideCountdownNumbers(true) end
     if i == 1 then
-        f:SetPoint("TOPLEFT", h, "TOPLEFT")
+        f:SetPoint(h.raid and "TOPRIGHT" or "TOPLEFT", h, h.raid and "TOPRIGHT" or "TOPLEFT")
+    elseif h.raid then
+        f:SetPoint("RIGHT", h.icons[i - 1], "LEFT", -PAD, 0)
     else
         f:SetPoint("LEFT", h.icons[i - 1], "RIGHT", PAD, 0)
     end
@@ -837,13 +885,15 @@ local function EngineFor(m)
         engineOK = false
         return nil
     end
-    c:SetPoint("TOPLEFT", host, "TOPLEFT")
+    local raid = IsRaidBlock(m)
+    local corner = raid and "TOPRIGHT" or "TOPLEFT"
+    c:SetPoint(corner, host, corner)
     c:SetSize(1, 1)
     local anchorFn = c.SetFlowLayoutAnchorPoint or c.SetAuraLayoutAnchorPoint
-    if anchorFn then anchorFn(c, "TOPLEFT") end
+    if anchorFn then pcall(anchorFn, c, corner) end
     local dir = AnchorUtil and AnchorUtil.FlowDirection
     local growFn = c.SetFlowLayoutGrowthDirection or c.SetAuraLayoutGrowthDirection
-    if dir and growFn then growFn(c, dir.Right, dir.Down) end
+    if dir and growFn then pcall(growFn, c, (raid and dir.Left) or dir.Right, dir.Down) end
     local okGroup = pcall(c.AddAuraGroup, c, "hots", "HELPFUL|PLAYER", {
         maxFrameCount = 4,
         candidateFilters = { includeSpellIDs = HotIDs() },
@@ -854,7 +904,7 @@ local function EngineFor(m)
         return nil
     end
     engineOK = true
-    e = { host = host, container = c }
+    e = { host = host, container = c, raid = raid }
     engine[m] = e
     return e
 end
@@ -864,6 +914,13 @@ local function HotFrames()
     local list = {}
     if PlayerFrame and PlayerFrame.unit then list[#list + 1] = PlayerFrame end
     for _, m in ipairs(ns.ClassicPartyMembers and ns.ClassicPartyMembers() or {}) do list[#list + 1] = m end
+    if ns.NativeFramesLoaded() then return list end -- Better Native Frames has its own there
+    if ns.db.partyBlocks and ns.PartyBlockMembers then
+        for _, m in ipairs(ns.PartyBlockMembers()) do list[#list + 1] = m end
+    end
+    if ns.db.raidBlocks and IsInRaid() and ns.RaidBlockMembers then
+        for _, m in ipairs(ns.RaidBlockMembers()) do list[#list + 1] = m end
+    end
     return list
 end
 
@@ -873,17 +930,29 @@ local function PlaceEngineHots()
     for _, m in ipairs(HotFrames()) do
         local e = EngineFor(m)
         if not e then return end
-        local anchor = m.manabar or m
-        local x, y = anchor:GetLeft(), anchor:GetBottom()
+        -- under the frame's left side; raid frames: inside the health bar's
+        -- top-right corner
+        local anchor = (e.raid and m.healthBar) or m.manabar or m
+        local x, y
+        if e.raid then
+            x, y = anchor:GetRight(), anchor:GetTop()
+        else
+            x, y = anchor:GetLeft(), anchor:GetBottom()
+        end
         local show = ns.db.hotIcons and m:IsVisible() and m.unit and x and y
         if show then
-            -- same on-screen size as auras on the target frame
+            -- same on-screen size as auras on the target frame (smaller in raids)
             local ref = TargetFrame or UIParent
-            e.host:SetScale(ref:GetEffectiveScale() / UIParent:GetEffectiveScale())
+            e.host:SetScale(ref:GetEffectiveScale() / UIParent:GetEffectiveScale() * (e.raid and RAID_ICON or 1))
             -- offsets are in the host's own scale
             local s = anchor:GetEffectiveScale() / e.host:GetEffectiveScale()
+            local nudge = (e.raid and 1 or 3) / e.host:GetScale()
             e.host:ClearAllPoints()
-            e.host:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x * s, y * s - 3 / e.host:GetScale())
+            if e.raid then
+                e.host:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", x * s - nudge, y * s - nudge)
+            else
+                e.host:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x * s, y * s - nudge)
+            end
             if e.unit ~= m.unit then
                 e.container:SetUnit(m.unit)
                 e.unit = m.unit
@@ -908,7 +977,7 @@ local function UpdateHots()
         local h = HotHolder(m)
         local ref = TargetFrame or UIParent
         local ms = m:GetEffectiveScale()
-        if ms and ms > 0 then h:SetScale(ref:GetEffectiveScale() / ms) end
+        if ms and ms > 0 then h:SetScale(ref:GetEffectiveScale() / ms * (h.raid and RAID_ICON or 1)) end
         local n = 0
         if on and unit and m:IsVisible() and UnitExists(unit) then
             for _, hot in ipairs(myHots) do
@@ -918,7 +987,7 @@ local function UpdateHots()
                     local f = HotIcon(h, n)
                     f.tex:SetTexture(hot.icon)
                     local dur, exp = aura.duration, aura.expirationTime
-                    if dur and exp and not isSecret(dur) and not isSecret(exp) and dur > 0 then
+                    if not isSecret(dur) and not isSecret(exp) and dur and exp and dur > 0 then
                         f.cd:SetCooldown(exp - dur, dur)
                     else
                         f.cd:Clear()
@@ -939,11 +1008,23 @@ ns.PlaceHots = function() pcall(UpdateHots) end -- after the party row moves
 do
     local hotEv = CreateFrame("Frame")
     local function Soon() C_Timer.After(0.1, UpdateHots) C_Timer.After(0.5, UpdateHots) end
+    -- raids: up to 40 frames, so at most every 0.3s
+    local raidPending
+    local function RaidSoon()
+        if raidPending then return end
+        raidPending = true
+        C_Timer.After(0.3, function()
+            raidPending = nil
+            pcall(UpdateHots)
+        end)
+    end
     hotEv:SetScript("OnEvent", function(_, event, unit)
         if event == "UNIT_SPELLCAST_SUCCEEDED" then
             if unit == "player" then Soon() end
         elseif unit and (unit == "player" or unit:match("^party%d$")) then
             pcall(UpdateHots)
+        elseif unit and unit:match("^raid%d+$") and ns.db.raidBlocks then
+            RaidSoon()
         end
     end)
     ns.OnLogin(function()
@@ -962,7 +1043,7 @@ local function OnBuffCast(spell)
     for _, h in pairs(holders) do
         if h.combat then
             local ok, name = pcall(UnitName, h.unit)
-            local same = ok and name and not isSecret(name) and name == target
+            local same = ok and not isSecret(name) and name and name == target
             for _, f in ipairs(h.icons) do
                 local s = f.slot
                 if s and s.buff and (s.buff.names and s.buff.names[spell] or s.cast == spell)
@@ -985,6 +1066,44 @@ local function Queue()
         pcall(HookPartyAuras)
         pcall(UpdateHots)
     end)
+end
+
+-- You clicked a buff icon in combat. The cast that follows can come with its
+-- spell and target hidden (then OnBuffCast above can't place it), so the
+-- click itself says which slot it was: your next successful cast, within a
+-- few seconds, clears that slot. A cast that fails leaves the icon up.
+local CLICK_WINDOW = 4 -- seconds from the click to the cast landing
+local clicked          -- { slot, at }
+
+BuffClicked = function(f)
+    local s = f.slot
+    if not (s and s.buff) or not InCombatLockdown() then return end
+    clicked = { slot = s, at = GetTime() }
+end
+
+local function ClickLanded(id)
+    local c = clicked
+    if not c then return end
+    if GetTime() - c.at > CLICK_WINDOW then clicked = nil return end
+    -- a spell that can be read and isn't this slot's: something else you cast
+    if not isSecret(id) and id then
+        local ok, name = pcall(C_Spell.GetSpellName, id)
+        if ok and not isSecret(name) and name and name ~= c.slot.cast
+            and not (c.slot.buff.names and c.slot.buff.names[name]) then
+            return
+        end
+    end
+    clicked = nil
+    c.slot.missing = false
+    Queue()
+end
+
+-- the clicked cast didn't go off (range, mana, line of sight): keep the icon.
+-- A failed extra click while the cast is still going doesn't count.
+local function ClickFailed()
+    if not clicked then return end
+    if UnitCastingInfo and UnitCastingInfo("player") then return end
+    clicked = nil
 end
 
 function ns.RefreshBuffReminders()
@@ -1040,6 +1159,7 @@ ev:SetScript("OnEvent", function(_, event, unit, a2, a3, a4)
     if event == "UNIT_SPELLCAST_SENT" or event == "UNIT_SPELLCAST_SUCCEEDED" then
         if unit ~= "player" or not InCombatLockdown() then return end
         local id = event == "UNIT_SPELLCAST_SENT" and a4 or a3
+        if event == "UNIT_SPELLCAST_SUCCEEDED" then ClickLanded(id) end
         if not id or isSecret(id) then return end
         local spell = C_Spell.GetSpellName(id)
         if not spell then return end
@@ -1051,6 +1171,11 @@ ev:SetScript("OnEvent", function(_, event, unit, a2, a3, a4)
         end
         if buffSentTo[spell] == nil then return end
         pcall(OnBuffCast, spell)
+    end
+    if event == "UNIT_SPELLCAST_FAILED" or event == "UNIT_SPELLCAST_FAILED_QUIET"
+        or event == "UNIT_SPELLCAST_INTERRUPTED" then
+        if unit == "player" then ClickFailed() end
+        return
     end
     if event == "SPELLS_CHANGED" or event == "LEARNED_SPELL_IN_TAB" then Resolve() ResolveHots() end
     if event == "GROUP_ROSTER_UPDATE" and not InCombatLockdown() then wipe(lastHad) end
@@ -1067,7 +1192,8 @@ ns.OnLogin(function()
     for _, e in ipairs({ "UNIT_AURA", "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD",
         "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "SPELLS_CHANGED", "UNIT_CONNECTION",
         "UNIT_FLAGS", "PLAYER_ROLES_ASSIGNED", "UNIT_INVENTORY_CHANGED",
-        "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED" }) do
+        "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED",
+        "UNIT_SPELLCAST_FAILED_QUIET", "UNIT_SPELLCAST_INTERRUPTED" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
     if CompactPartyFrame then CompactPartyFrame:HookScript("OnShow", Queue) end

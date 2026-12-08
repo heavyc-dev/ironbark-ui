@@ -74,12 +74,21 @@ the addon.
   range.
 - **Minimap:** zoom buttons hidden, mouse wheel zooms.
 - **Bags:** one bag window: your real slot layout, or a Sections view
-  (Equipment, Consumables, Quest, Gathering, Reagents, Other, Junk). The broom
-  sorts items into that order. New items glow until hovered.
+  (Pinned, Equipment, Consumables, Quest, Gathering, Reagents, Other, Junk)
+  where stacks of the same item show as one and a click on a section title
+  collapses it. The broom sorts items into that order. Search box, item
+  levels on gear, the keyring (key button), and a Sell junk button at
+  merchants. Hold Alt and click an item to pin it; Alt-right-click to mark it
+  as junk or move it to a section, or drop it on a section title. In Sections
+  view, drag an item onto another to rearrange them. The cog holds the
+  window's settings (columns, slot size, stacking...). The bank opens as the
+  same kind of window; its Bank bags button shows the game's own bank window
+  for buying slots and swapping bank bags. New items
+  glow until hovered.
 - **Chat:** General | Combat Log | Social | World | Loot tabs (Social also gets
   group loot rolls and green-or-better gear); short channel
   tags, buttons and background on mouseover, class-colored names, timestamps,
-  clickable links, copy the last message or a whole tab (right-click a chat tab, or `/ibui copy`), sticky whispers, Up/Down history, spam filter, and loot from
+  clickable links, copy any recent messages by clicking or dragging over them (right-click a chat tab, or `/ibui copy`), sticky whispers, Up/Down history, spam filter, and loot from
   your group only.
 - **Quest tracker:** Ironbark's own, from your quest log, grouped by zone.
   Background on hover; mouse wheel scrolls a long list; click to collapse, Ctrl-click a zone to pin it; Shift-click a quest to link it in chat;

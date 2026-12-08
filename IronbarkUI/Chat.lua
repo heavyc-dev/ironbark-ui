@@ -8,7 +8,7 @@
 --    chatTimestamps    short grey HH:MM timestamps
 --    chatShiftScroll   Shift + wheel jumps to top / bottom
 --    chatUrls          URLs become links; click to copy
---    chatCopy          corner button opens the window's text for Ctrl+C
+--    chatCopy          corner button lists recent messages; pick some, Ctrl+C
 --    chatStickyWhisper Enter keeps whispering the last person you whispered
 --    chatHistory       Up / Down recall what you typed (no Alt), kept across reloads
 --
@@ -137,13 +137,16 @@ end)
 
 -------------------------------------------------------------------------------
 --  Copy chat: a small "Copy" label in each chat window's top-right corner
---  (fades with the other side buttons) opens that window's text in a box you
---  can select from and Ctrl+C. /ibui copy does the same for the current tab.
+--  (fades with the other side buttons) lists that window's recent messages,
+--  colored as in chat; click or drag to pick some, then Ctrl+C. /ibui copy does the same for the current tab.
 --  Pasting into the chat box is the game's own Ctrl+V.
 -------------------------------------------------------------------------------
 local COPY_IDLE_ALPHA = 0.35 -- the label when the mouse is away (other side buttons: 0)
 local copyButtons = {}
 local copyFrame
+
+local COPY_MAX = 300         -- newest messages listed in the copy window
+local COPY_WIDTH = 516       -- the list's width inside the window
 
 -- strip colors, icons and links down to the words you'd want to paste
 local function PlainText(text)
@@ -154,22 +157,134 @@ local function PlainText(text)
     return (text:gsub("|n", "\n"))
 end
 
-local function ChatLines(cf)
-    local lines = {}
+-- the window's newest messages, oldest first: the text as chat shows it, its
+-- line color, and the plain words that get copied
+local function ChatMessages(cf)
+    local msgs = {}
     local n = cf.GetNumMessages and cf:GetNumMessages() or 0
-    for i = 1, n do
-        local ok, text = pcall(cf.GetMessageInfo, cf, i)
+    for i = math.max(1, n - COPY_MAX + 1), n do
+        local ok, text, r, g, b = pcall(cf.GetMessageInfo, cf, i)
         if ok and type(text) == "string" and not isSecret(text) then
-            lines[#lines + 1] = PlainText(text)
+            if type(r) ~= "number" or type(g) ~= "number" or type(b) ~= "number" then r, g, b = 1, 1, 1 end
+            msgs[#msgs + 1] = { text = text, plain = PlainText(text), r = r, g = g, b = b }
         end
     end
-    return lines
+    return msgs
+end
+
+-- selection changed: repaint the rows and put the selected messages, in chat
+-- order, into the box at the bottom, highlighted and focused for Ctrl+C
+local function UpdateCopySelection(f)
+    local parts, count = {}, 0
+    for i, m in ipairs(f.msgs) do
+        local on = f.sel[i] and true or false
+        if f.rows[i] then f.rows[i].selTex:SetShown(on) end
+        if on then
+            count = count + 1
+            parts[count] = m.plain
+        end
+    end
+    f.text = table.concat(parts, "\n")
+    f.editBox:SetText(f.text)
+    f.editBox:SetFocus()
+    f.editBox:HighlightText()
+    f.editBox:SetCursorPosition(0)
+    f.copyScroll:SetVerticalScroll(0)
+    f.status:SetText(count == 0 and "Click a message, or drag across several"
+        or count == 1 and "1 message selected - Ctrl+C"
+        or count .. " messages selected - Ctrl+C")
+end
+
+local function SelectCopyRange(f, from, to)
+    if from > to then from, to = to, from end
+    wipe(f.sel)
+    for i = from, to do f.sel[i] = true end
+    UpdateCopySelection(f)
+end
+
+-- click: that message. Drag: every message you pass over. Shift-click: from
+-- the last one clicked to here. Ctrl-click: add or remove one.
+local function CopyRowDown(row, button)
+    if button ~= "LeftButton" then return end
+    local f, i = row.owner, row.index
+    if IsShiftKeyDown() and f.anchor then
+        SelectCopyRange(f, f.anchor, i)
+    elseif IsControlKeyDown() then
+        f.sel[i] = not f.sel[i] or nil
+        f.anchor = i
+        UpdateCopySelection(f)
+    else
+        f.anchor, f.dragging, f.dragAt = i, true, i
+        SelectCopyRange(f, i, i)
+    end
+end
+
+-- while dragging: the row under the mouse extends the selection from the
+-- row the drag started on
+local function CopyDragUpdate(f)
+    if not f.dragging then return end
+    if not IsMouseButtonDown("LeftButton") then f.dragging = nil return end
+    if not f.scroll:IsMouseOver() then return end
+    for i = 1, #f.msgs do
+        local row = f.rows[i]
+        if row and row:IsMouseOver() then
+            if i ~= f.dragAt then
+                f.dragAt = i
+                SelectCopyRange(f, f.anchor, i)
+            end
+            return
+        end
+    end
+end
+
+local function NewCopyRow(f, i)
+    local row = CreateFrame("Button", nil, f.content)
+    row.owner, row.index = f, i
+    local sel = row:CreateTexture(nil, "BACKGROUND")
+    sel:SetAllPoints()
+    sel:SetColorTexture(1, 0.82, 0, 0.22)
+    sel:Hide()
+    row.selTex = sel
+    local hover = row:CreateTexture(nil, "HIGHLIGHT")
+    hover:SetAllPoints()
+    hover:SetColorTexture(1, 1, 1, 0.08)
+    local fs = row:CreateFontString(nil, "OVERLAY", "ChatFontNormal")
+    fs:SetPoint("TOPLEFT", 4, -1)
+    fs:SetWidth(COPY_WIDTH - 8)
+    fs:SetJustifyH("LEFT")
+    fs:SetJustifyV("TOP")
+    fs:SetWordWrap(true)
+    row.fs = fs
+    row:SetScript("OnMouseDown", CopyRowDown)
+    f.rows[i] = row
+    return row
+end
+
+-- one row per message, in the chat window's own font and line colors
+local function LayoutCopyRows(f, cf)
+    local font, size, flags
+    if cf.GetFont then font, size, flags = cf:GetFont() end
+    local y = 0
+    for i, m in ipairs(f.msgs) do
+        local row = f.rows[i] or NewCopyRow(f, i)
+        if font and size and size > 0 then pcall(row.fs.SetFont, row.fs, font, size, flags) end
+        row.fs:SetTextColor(m.r, m.g, m.b)
+        row.fs:SetText(m.text)
+        local h = math.max(row.fs:GetStringHeight() or 0, 10) + 2
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", f.content, "TOPLEFT", 0, -y)
+        row:SetSize(COPY_WIDTH, h)
+        row:Show()
+        y = y + h
+    end
+    for i = #f.msgs + 1, #f.rows do f.rows[i]:Hide() end
+    f.content:SetSize(COPY_WIDTH, math.max(y, 1))
 end
 
 local function BuildCopyFrame()
     if copyFrame then return copyFrame end
     local f = CreateFrame("Frame", "IronbarkChatCopy", UIParent, "BasicFrameTemplateWithInset")
-    f:SetSize(560, 380)
+    f:SetSize(560, 440)
     f:SetPoint("CENTER")
     f:SetFrameStrata("DIALOG")
     f:SetClampedToScreen(true)
@@ -180,58 +295,95 @@ local function BuildCopyFrame()
     f:SetScript("OnDragStop", f.StopMovingOrSizing)
     local title = f.TitleText or (f.TitleContainer and f.TitleContainer.TitleText)
     f.title = title
+    f.rows, f.sel, f.msgs = {}, {}, {}
 
+    -- the messages
     local scroll = CreateFrame("ScrollFrame", "IronbarkChatCopyScroll", f, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 12, -30)
-    scroll:SetPoint("BOTTOMRIGHT", -32, 12)
+    scroll:SetPoint("BOTTOMRIGHT", -32, 96)
+    local content = CreateFrame("Frame", nil, scroll)
+    content:SetSize(COPY_WIDTH, 1)
+    scroll:SetScrollChild(content)
 
-    local eb = CreateFrame("EditBox", nil, scroll)
+    local status = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    status:SetPoint("BOTTOMLEFT", 14, 74)
+    status:SetJustifyH("LEFT")
+
+    local all = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    all:SetSize(90, 20)
+    all:SetPoint("BOTTOMRIGHT", -10, 70)
+    all:SetText("Select all")
+    all:SetScript("OnClick", function()
+        if #f.msgs == 0 then return end
+        f.anchor = 1
+        SelectCopyRange(f, 1, #f.msgs)
+    end)
+
+    -- what Ctrl+C takes: the selected messages as plain text. A real edit
+    -- box, so part of a message can be selected in it with the mouse.
+    local copyScroll = CreateFrame("ScrollFrame", nil, f)
+    copyScroll:SetPoint("BOTTOMLEFT", 14, 12)
+    copyScroll:SetPoint("BOTTOMRIGHT", -14, 12)
+    copyScroll:SetHeight(52)
+    local bg = copyScroll:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0, 0, 0, 0.45)
+
+    local eb = CreateFrame("EditBox", nil, copyScroll)
     eb:SetMultiLine(true)
     eb:SetAutoFocus(false)
     eb:SetFontObject(ChatFontNormal)
-    eb:SetWidth(510)
+    eb:SetWidth(528)
     eb:SetScript("OnEscapePressed", function() f:Hide() end)
     -- read-only: typing or cutting puts the text back
     eb:SetScript("OnTextChanged", function(self, userInput)
-        if userInput then self:SetText(f.text or "") end
+        if userInput then
+            self:SetText(f.text or "")
+            self:HighlightText()
+        end
     end)
-    scroll:SetScrollChild(eb)
-    scroll:EnableMouse(true)
-    scroll:SetScript("OnMouseDown", function() eb:SetFocus() end)
+    copyScroll:SetScrollChild(eb)
+    copyScroll:EnableMouse(true)
+    copyScroll:SetScript("OnMouseDown", function() eb:SetFocus() end)
+    copyScroll:EnableMouseWheel(true)
+    copyScroll:SetScript("OnMouseWheel", function(self, delta)
+        local to = self:GetVerticalScroll() - delta * 16
+        self:SetVerticalScroll(math.max(0, math.min(to, self:GetVerticalScrollRange())))
+    end)
 
-    f.scroll, f.editBox = scroll, eb
+    f:SetScript("OnUpdate", CopyDragUpdate)
+    f:SetScript("OnHide", function() f.dragging = nil end)
+
+    f.scroll, f.content, f.status, f.copyScroll, f.editBox = scroll, content, status, copyScroll, eb
     f:Hide()
     if UISpecialFrames then UISpecialFrames[#UISpecialFrames + 1] = "IronbarkChatCopy" end -- Escape closes
     copyFrame = f
     return f
 end
 
--- lastOnly: same window, with the newest message already selected - Ctrl+C
--- takes just that one, and the lines above it are right there if the
--- "message" you wanted was more than one line
+-- Opens the window's recent messages as a list, colored as in chat; the ones
+-- you pick land in the box at the bottom, ready for Ctrl+C.
+-- lastOnly: the newest message starts out picked.
 function ns.CopyChat(cf, lastOnly)
     cf = cf or SELECTED_CHAT_FRAME or ChatFrame1
     if not cf then return end
-    local lines = ChatLines(cf)
-    if #lines == 0 then return ns.Print("Nothing to copy in this chat tab.") end
+    local msgs = ChatMessages(cf)
+    if #msgs == 0 then return ns.Print("Nothing to copy in this chat tab.") end
     local f = BuildCopyFrame()
-    f.text = table.concat(lines, "\n")
-    f.editBox:SetText(f.text)
-    if f.title then
-        f.title:SetText(lastOnly and "Last message is selected - Ctrl+C, or select more"
-            or "Copy chat - select text, then Ctrl+C")
-    end
+    f.msgs, f.anchor, f.dragging = msgs, nil, nil
+    wipe(f.sel)
+    if f.title then f.title:SetText("Copy chat - click or drag messages, then Ctrl+C") end
     f:Show()
-    f.editBox:SetFocus()
-    f.editBox:SetCursorPosition(#f.text)
+    LayoutCopyRows(f, cf)
     if lastOnly then
         -- the newest line, plus the lines printed in the same instant as it
-        local count = math.min(cf.__ibuiBurst or 1, #lines)
-        local len = count - 1 -- the newlines between them
-        for i = #lines - count + 1, #lines do len = len + #lines[i] end
-        f.editBox:HighlightText(#f.text - len, #f.text)
+        local count = math.min(cf.__ibuiBurst or 1, #msgs)
+        f.anchor = #msgs - count + 1
+        SelectCopyRange(f, f.anchor, #msgs)
+    else
+        UpdateCopySelection(f)
     end
-    -- newest lines are at the bottom: start there, once the box has its height
+    -- newest messages are at the bottom: start there, once the list has its height
     C_Timer.After(0.05, function()
         if f:IsShown() then f.scroll:SetVerticalScroll(f.scroll:GetVerticalScrollRange()) end
     end)
@@ -795,6 +947,23 @@ local function KeepHidden(f)
     end)
 end
 
+-- Only the hide button blocks the mouse (auto-hide must still feel hover).
+-- The game refuses EnableMouse on the chat windows in combat, even with no
+-- change, so: only on a real change, and a change in combat waits for it to end.
+local function ChatMouse()
+    if InCombatLockdown() then
+        ns.RunOutOfCombat("chatMouse", ChatMouse)
+        return
+    end
+    local want = not ns.db.chatHidden
+    for _, f in pairs(ChatParts()) do
+        if f and f.EnableMouse and f ~= GeneralDockManager
+            and not (f.IsMouseEnabled and f:IsMouseEnabled() == want) then
+            pcall(f.EnableMouse, f, want)
+        end
+    end
+end
+
 function ns.SetChatHidden(hidden, auto)
     if auto then
         ns.chatAutoHidden = hidden and true or nil
@@ -808,11 +977,10 @@ function ns.SetChatHidden(hidden, auto)
         if f then
             KeepHidden(f)
             f:SetAlpha(h and 0 or 1)
-            -- only the button's hide blocks the mouse; auto-hide must still feel hover
-            if f.EnableMouse and f ~= GeneralDockManager then f:EnableMouse(not ns.db.chatHidden) end
         end
     end
     settingAlpha = false
+    ChatMouse()
     if hideButton then
         -- right half of the arrow points left (hide), left half points right (show)
         local l, r = 0.5, 1

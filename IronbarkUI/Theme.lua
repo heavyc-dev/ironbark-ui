@@ -66,15 +66,15 @@ local function CastKind(bar, channel)
     local secret = spellID ~= nil and isSecret(spellID)
     lastCast.spellID = secret and "secret" or tostring(spellID)
     -- crafting is always utility
-    if isTradeSkill and not isSecret(isTradeSkill) then lastCast.kind = "utility" return "utility" end
+    if not isSecret(isTradeSkill) and isTradeSkill then lastCast.kind = "utility" return "utility" end
     local kind
     if spellID and not secret then
         local okH, help = pcall(Helpful, spellID)
         local okX, harm = pcall(Harmful, spellID)
         lastCast.helpful, lastCast.harmful = tostring(okH and help), tostring(okX and harm)
-        if okX and harm and not isSecret(harm) then
+        if okX and not isSecret(harm) and harm then
             kind = "damage"
-        elseif okH and help and not isSecret(help) then
+        elseif okH and not isSecret(help) and help then
             kind = "heal"
         end
         -- a spell that is neither (and not a tradeskill) is utility only if
@@ -154,8 +154,10 @@ local function BuildGhost(bar)
     if ghost then return end
     ghost = CreateFrame("Frame", nil, UIParent)
     ghost:SetAllPoints(bar)
-    ghost:SetFrameStrata(bar:GetFrameStrata())
-    ghost:SetFrameLevel(math.max(bar:GetFrameLevel() - 1, 0))
+    -- with the unit frames, not the cast bar's own layer: that one is HIGH, as
+    -- high as the options and other menus, which is fine for a bar up only
+    -- while casting but put this always-shown copy on top of them
+    ghost:SetFrameStrata("MEDIUM")
     -- only the bar's own background and border: everything else on a cast bar
     -- (name plate, glows, flash, shield, spark) made a mess when copied
     local wanted = {}
@@ -301,10 +303,49 @@ local function HookXP()
 end
 
 -------------------------------------------------------------------------------
+--  Everyone else's cast bars - target, focus and enemy nameplates - in the
+--  same spell-type colors as yours, so a heal, a channel or a damage cast
+--  reads the same everywhere. Blizzard's uninterruptible / failed /
+--  interrupted looks are left alone (TintCastBar only touches plain casts and
+--  channels), so the "can I kick this" signal stays.
+-------------------------------------------------------------------------------
+local otherBars = setmetatable({}, { __mode = "k" })
+
+local function HookOtherCastBar(bar)
+    if not bar or otherBars[bar] or not bar.HookScript then return end
+    otherBars[bar] = true
+    bar:HookScript("OnEvent", function(self) pcall(TintCastBar, self) end)
+    if bar.UpdateCastBarTexture then
+        hooksecurefunc(bar, "UpdateCastBarTexture", function(self) pcall(TintCastBar, self) end)
+    end
+end
+
+ns.HookOtherCastBar = HookOtherCastBar -- SmallFrames.lua: the focus's cast bar
+
+local function HookPlateCastBar(unit)
+    if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then return end
+    local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
+    local uf = ok and plate and plate.UnitFrame
+    if uf then HookOtherCastBar(uf.castBar or uf.CastBar) end
+end
+
+local function HookOtherCastBars()
+    HookOtherCastBar(TargetFrame and TargetFrame.spellbar or _G.TargetFrameSpellBar)
+    HookOtherCastBar(FocusFrame and FocusFrame.spellbar or _G.FocusFrameSpellBar)
+end
+
+do
+    local plates = CreateFrame("Frame")
+    plates:RegisterEvent("NAME_PLATE_UNIT_ADDED")
+    plates:SetScript("OnEvent", function(_, _, unit) pcall(HookPlateCastBar, unit) end)
+end
+
+-------------------------------------------------------------------------------
 --  Wiring
 -------------------------------------------------------------------------------
 function ns.RefreshTheme()
     HookCastBar()
+    pcall(HookOtherCastBars)
     HookXP()
     TintXP()
     C_Timer.After(1, UpdateGhost) -- after the layout has placed the cast bar

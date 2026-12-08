@@ -330,7 +330,7 @@ local function FillWindow(w)
         local ok, d = pcall(C_DamageMeter.GetSessionDurationSeconds, sessionType)
         if ok then dur = d end
     end
-    if dur and not isSecret(dur) then
+    if not isSecret(dur) and dur then
         w.time:SetFormattedText("%d:%02d", math.floor(dur / 60), math.floor(dur % 60))
     else
         w.time:SetText("")

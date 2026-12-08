@@ -69,6 +69,8 @@ local function HealthText(fs, unit)
     end
 end
 
+ns.HealthText = HealthText -- the party blocks' text too (PartyBlocks.lua)
+
 local function PowerText(fs, unit)
     local pType = UnitPowerType(unit)
     if UnitPowerPercent and SCALE100 then
@@ -79,6 +81,8 @@ local function PowerText(fs, unit)
         fs:SetFormattedText("%s | %d%%", Abbrev(cur), max > 0 and cur / max * 100 or 0)
     end
 end
+
+ns.PowerText = PowerText
 
 local function HookText(bar, isHealth)
     if not bar or bar.__ibuiText or not bar.UpdateTextStringWithValues then return end
@@ -250,7 +254,16 @@ local function LevelBadge(m)
     local portrait = m.portrait or m.Portrait or (m.PartyMemberFrameContainer and m.PartyMemberFrameContainer.Portrait)
     local b = CreateFrame("Frame", nil, m)
     b:SetSize(BADGE, BADGE)
-    if portrait then
+    if ns.IsPartyBlock and ns.IsPartyBlock(m) then
+        -- party blocks: just the number, at the right end of the name plate
+        -- (their class icon has the badge's spot)
+        b:SetFrameLevel(m:GetFrameLevel() + 8)
+        b:EnableMouse(false)
+        b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        ns.PlaceBlockLevel(b, m)
+        m.__ibuiLevel = b
+        return b
+    elseif portrait then
         b:SetPoint("CENTER", portrait, "BOTTOMLEFT", 5, 5)
     else
         b:SetPoint("TOPLEFT", m, "TOPLEFT", 2, -30)
@@ -273,8 +286,13 @@ local function LevelBadge(m)
 end
 
 local function UpdatePartyLevels()
-    for _, m in ipairs(ClassicPartyMembers()) do
+    local members = ClassicPartyMembers()
+    if ns.db.partyBlocks and ns.PartyBlockMembers then
+        for _, m in ipairs(ns.PartyBlockMembers()) do members[#members + 1] = m end
+    end
+    for _, m in ipairs(members) do
         local unit = m.unit
+        if ns.UpdateBlockClass and ns.IsPartyBlock(m) then pcall(ns.UpdateBlockClass, m) end
         local b = LevelBadge(m)
         if unit and UnitExists(unit) then
             local lvl = UnitLevel(unit)
@@ -499,6 +517,67 @@ hooksecurefunc("GameTooltip_SetDefaultAnchor", function(tooltip, parent)
 end)
 
 -------------------------------------------------------------------------------
+--  Tooltips in the Ironbark look: the bronze edge of the party / raid blocks,
+--  players' names and the health bar under the tooltip in their class color,
+--  on the unit frames' bar texture. Colors only. Blizzard sets its border
+--  again on every show, so ours goes on after it.
+-------------------------------------------------------------------------------
+local TIP_EDGE = { 0.62, 0.5, 0.3 }
+local TIPS = { "GameTooltip", "ItemRefTooltip", "ShoppingTooltip1", "ShoppingTooltip2" }
+local secretValue = issecretvalue or function() return false end
+
+local function EdgeTooltip(tip)
+    if not (ns.db and ns.db.tooltipStyle and tip) then return end
+    local nine = tip.NineSlice
+    if nine and nine.SetBorderColor then
+        nine:SetBorderColor(TIP_EDGE[1], TIP_EDGE[2], TIP_EDGE[3])
+    elseif tip.SetBackdropBorderColor then
+        tip:SetBackdropBorderColor(TIP_EDGE[1], TIP_EDGE[2], TIP_EDGE[3])
+    end
+end
+
+local function UnitTooltip(tip)
+    if not (ns.db and ns.db.tooltipStyle) or tip ~= GameTooltip then return end
+    local ok, _, unit = pcall(tip.GetUnit, tip)
+    if not ok or not unit or secretValue(unit) then return end
+    local okC, c = pcall(ClassColorFor, unit)
+    if not (okC and c) then return end
+    if GameTooltipTextLeft1 then GameTooltipTextLeft1:SetTextColor(c.r, c.g, c.b) end
+    if GameTooltipStatusBar then GameTooltipStatusBar:SetStatusBarColor(c.r, c.g, c.b) end
+end
+
+local tipsHooked
+local function HookTooltips()
+    if tipsHooked or not ns.db.tooltipStyle then return end
+    tipsHooked = true
+    for _, name in ipairs(TIPS) do
+        local tip = _G[name]
+        if tip then
+            tip:HookScript("OnShow", function(self) pcall(EdgeTooltip, self) end)
+        end
+    end
+    if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall then
+        if TooltipDataProcessor.AllTypes then
+            TooltipDataProcessor.AddTooltipPostCall(TooltipDataProcessor.AllTypes,
+                function(tip) pcall(EdgeTooltip, tip) end)
+        end
+        if Enum and Enum.TooltipDataType and Enum.TooltipDataType.Unit then
+            TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit,
+                function(tip) pcall(UnitTooltip, tip) end)
+        end
+    end
+    if GameTooltipStatusBar then GameTooltipStatusBar:SetStatusBarTexture(WHITE_BAR) end
+end
+
+function ns.RefreshTooltips()
+    if ns.db.tooltipStyle then
+        HookTooltips()
+    else
+        ns.Print("Blizzard's own tooltip look comes back after /reload.")
+    end
+end
+
+-------------------------------------------------------------------------------
 --  Wiring
 -------------------------------------------------------------------------------
 local ev = CreateFrame("Frame")
@@ -515,6 +594,7 @@ ns.OnLogin(function()
     end
     HookParty()
     HookTargetSize()
+    pcall(HookTooltips)
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED",
         "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "EDIT_MODE_LAYOUTS_UPDATED",
         "UNIT_LEVEL", "PLAYER_LEVEL_UP" }) do
@@ -548,6 +628,7 @@ function ns.RefreshFrames()
     RecolorAll()
     QueueRow()
     SetCombatText(InCombatLockdown())
+    if ns.SkinPartyBlocks then ns.SkinPartyBlocks() end -- their power numbers follow the same options
 end
 
 -------------------------------------------------------------------------------
@@ -565,6 +646,8 @@ function ns.Debug()
     add("party row: %s", tostring(ns.partyRowInfo))
     add("frames: playerBar=%s targetBar=%s targetScale=%s", tostring(BarScreenWidth(PlayerFrame)),
         tostring(BarScreenWidth(TargetFrame)), tostring(TargetFrame and TargetFrame:GetScale()))
+    if ns.PartyBlockStats then add("%s", ns.PartyBlockStats()) end
+    if ns.ToTStats then add("%s", ns.ToTStats()) end
     if ns.BarGaps then add("%s", ns.BarGaps()) end
     if ns.BagStats then add("%s", ns.BagStats()) end
     if ns.ThemeStats then add("%s", ns.ThemeStats()) end

@@ -20,7 +20,7 @@
 --  Ironbark:
 --    three 12-wide bars stacked bottom-up and touching (Bar3 -> Bar2 ->
 --    Action Bar 1), gryphons flanking the whole block
---    cast bar centered 375 above the bottom edge, player/target hugging its
+--    cast bar centered 345 above the bottom edge, player/target hugging its
 --    ends (12 gap)
 --    party: Blizzard's classic party frames at 150% in a centered row below
 --    raid: above the chat, groups as rows of 5, class colors + power bars
@@ -32,7 +32,7 @@ local _, ns = ...
 
 -- bump when the layout below changes: players who applied an older one are
 -- offered the new one at login (layout only)
-ns.LAYOUT_VERSION = 4 -- 4: center column anchored from the bottom edge (UI scale slider)
+ns.LAYOUT_VERSION = 7 -- 4: center column anchored from the bottom edge (UI scale slider); 5: cast bar row 30 lower; 6: bigger raid frames; 7: pet bar placed
 
 ns.presets = {
     ironbark = {
@@ -55,6 +55,11 @@ ns.presets = {
                 -- forms: a small column left of your portrait, centered on it
                 StanceBar = { anchor = { "RIGHT", "PlayerFrame", "LEFT", -4, 0 }, iconSize = 70,
                               horizontal = false, rows = 1 },
+                -- pet buttons: 2 rows of 5 left of the pet frame (SmallFrames.lua:
+                -- 6 + 112 wide + 6 left of your frame), on the cast bar's line.
+                -- No class has both a pet and a stance bar.
+                PetActionBar = { anchor = { "RIGHT", "PlayerFrame", "LEFT", -124, 0 }, iconSize = 80,
+                                 horizontal = true, rows = 2 },
             },
         },
         unitFrames = {
@@ -67,8 +72,10 @@ ns.presets = {
             -- (275 / 375 above the bottom edge = the old center -325 / -225 at 0.64)
             Party  = { anchor = { "TOP", "UIParent", "BOTTOM", 0, 275 },
                        raidStyle = false, horizontal = false, frameSize = 150 },
-            -- raid: above the chat (its tabs), groups as rows of 5
-            Raid   = { anchor = { "BOTTOMLEFT", "ChatFrame1", "TOPLEFT", -4, 34 }, horizontal = true },
+            -- raid: above the chat (its tabs), groups as rows of 5; a bit
+            -- bigger than Blizzard's 72 x 36, room for icons inside
+            Raid   = { anchor = { "BOTTOMLEFT", "ChatFrame1", "TOPLEFT", -4, 34 }, horizontal = true,
+                       width = 90, height = 46 },
         },
         -- gryphons flank the whole three-bar block, feet level with the bottom bar
         endCaps = {
@@ -78,7 +85,8 @@ ns.presets = {
         castBarLockToPlayer = false,
         castBarShowTime = true,
         systems = {
-            CastBar           = { anchor = { "CENTER", "UIParent", "BOTTOM", 0, 375 } },
+            -- player and target hang off its ends, so all three move together
+            CastBar           = { anchor = { "CENTER", "UIParent", "BOTTOM", 0, 345 } },
             StatusTrackingBar = { anchor = { "TOP", "UIParent", "TOP", 0, 0 } },
             -- micro menu top-left; the bag bar sits to its right, hidden until
             -- its arrow is clicked

@@ -1,7 +1,8 @@
 -------------------------------------------------------------------------------
 --  Ironbark UI - Options (Esc > Options > AddOns > Ironbark UI, or /ibui)
 --  Built on Blizzard's own Settings panel so it looks native. Kept short on
---  purpose: everything else is simply how Ironbark works.
+--  purpose: everything else is simply how Ironbark works. The main page is
+--  setup; Frames, Bags, Chat & quests and Minimap & meters are sub-pages.
 -------------------------------------------------------------------------------
 local _, ns = ...
 
@@ -13,10 +14,22 @@ local CHAT_FLAGS = {
     "chatShiftScroll", "chatUrls", "chatCopy", "chatStickyWhisper", "chatHistory", "chatSpamFilter", "chatOnlyMine",
 }
 
+StaticPopupDialogs["IRONBARKUI_PARTYBLOCKS"] = {
+    text = "%s\n\nThis saves your Edit Mode layout and reloads.",
+    button1 = ACCEPT or "Accept",
+    button2 = CANCEL,
+    OnAccept = function(_, on) if ns.SetPartyBlocks then ns.SetPartyBlocks(on) end end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+}
+
 local function Build()
     if not (Settings and Settings.RegisterVerticalLayoutCategory) then return end
-    local cat, layout = Settings.RegisterVerticalLayoutCategory("Ironbark UI")
-    category = cat
+    local root, rootLayout = Settings.RegisterVerticalLayoutCategory("Ironbark UI")
+    category = root
+    -- the page the helpers below add to: the main page, then one sub-page
+    -- per area (Page). Without sub-page support it all stays on one page.
+    local cat, layout = root, rootLayout
+    local canSplit = Settings.RegisterVerticalLayoutSubcategory ~= nil
 
     local function Checkbox(key, label, tooltip, onChange)
         local setting = Settings.RegisterAddOnSetting(cat, "IRONBARKUI_" .. key, key,
@@ -29,6 +42,18 @@ local function Build()
     end
     local function Header(text)
         layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(text))
+    end
+    local function Page(name)
+        if canSplit then
+            local ok, sub, subLayout = pcall(Settings.RegisterVerticalLayoutSubcategory, root, name)
+            if ok and sub and subLayout then
+                cat, layout = sub, subLayout
+                return
+            end
+            canSplit = false
+        end
+        cat, layout = root, rootLayout
+        Header(name)
     end
 
     Header("Setup")
@@ -94,7 +119,7 @@ local function Build()
     Button("Chat tabs", function() StaticPopup_Show("IRONBARKUI_CHATSETUP") end,
         "Just the chat tabs: General, Combat Log, Social, World, Loot. Undo: /ibui chatsetup undo")
 
-    Header("Frames")
+    Page("Frames")
     Checkbox("classColors", "Class-colored health",
         "Player, target, focus and party health in class colors. Turning off needs /reload.", ns.RefreshFrames)
     Checkbox("compactText", "Compact health text (961 | 100%)",
@@ -106,25 +131,87 @@ local function Build()
         function() if ns.UpdateCastGhost then ns.UpdateCastGhost() end end)
     Checkbox("tooltipCursor", "Tooltips follow mouse",
         "Tooltips that normally sit in the bottom-right corner appear beside your cursor instead. Off: they stay in the corner, above the meters.")
+    Checkbox("tooltipStyle", "Tooltips in the Ironbark look",
+        "Bronze tooltip edge, players' names and health bar in their class color. Turning off needs /reload.",
+        function() if ns.RefreshTooltips then ns.RefreshTooltips() end end)
     Checkbox("tooltipCombatHide", "Fewer tooltips in combat",
         "In combat, no tooltips for friendly units (players, pets, NPCs and their frames) or action buttons. Enemies, items, loot, buffs and debuffs, the minimap and interface buttons keep theirs. Hold Alt to see a hidden one anyway.")
 
     Header("Party & raid")
+    -- party size next to your own frame's bars; the frames are saved in the
+    -- Edit Mode layout, so a change offers to re-save it (reload)
+    local function PartySizeSlider()
+        if not (Settings.CreateSlider and Settings.CreateSliderOptions) then return end
+        local setting = Settings.RegisterAddOnSetting(cat, "IRONBARKUI_partyBlockScale", "partyBlockScale",
+            ns.db, Settings.VarType.Number, "Party frame size", ns.defaults.partyBlockScale)
+        local pending
+        setting:SetValueChangedCallback(function()
+            if pending or not ns.db.partyBlocks then return end
+            pending = true
+            C_Timer.After(0.6, function()
+                pending = nil
+                local w, h = ns.PartyBlockSize()
+                StaticPopup_Show("IRONBARKUI_PARTYBLOCKS",
+                    ("Resize your party frames to %d%% (%dx%d)?"):format(ns.db.partyBlockScale * 100 + 0.5, w, h), nil, true)
+            end)
+        end)
+        local opts = Settings.CreateSliderOptions(0.9, 1.1, 0.05)
+        if opts.SetLabelFormatter and MinimalSliderWithSteppersMixin then
+            opts:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right,
+                function(v) return ("%d%%"):format(v * 100 + 0.5) end)
+        end
+        Settings.CreateSlider(cat, setting, opts,
+            "Raid-style party frames next to your own frame's bars: 100% is the same size. The demo shows the size right away; the frames themselves are re-saved in your layout (reloads).")
+    end
+    Checkbox("partyBlocks", "Raid-style party frames",
+        "Your party as blocks (Blizzard's raid-style frames) in the same spot and row, sized and drawn like your own frame's bars: the same width, bar texture and rounded bronze edges, names in gold on a plate above the health bar, class icons and levels. Buff reminders, HoTs and health text come along. Switching saves your Edit Mode layout and reloads.",
+        function()
+            local on = ns.db.partyBlocks
+            ns.db.partyBlocks = not on -- until the switch goes through
+            StaticPopup_Show("IRONBARKUI_PARTYBLOCKS", on and "Switch your party frames to blocks?"
+                or "Switch back to the classic party frames?", nil, on)
+        end)
+    PartySizeSlider()
+    Checkbox("raidBlocks", "Raid frames in the same look",
+        "Raid frames get the same bar texture and rounded bronze outlines (smaller: the name stays inside the health bar). Turning off needs a reload.",
+        function() if ns.RaidBlocksChanged then ns.RaidBlocksChanged() end end)
+    Checkbox("dispelOutline", "Dispel color on the outline",
+        "When a party or raid member has a debuff you can remove, their frame's outline takes its type's color (magic blue, curse purple, poison green, disease brown). White if the game hides the type in combat.",
+        function() if ns.SkinPartyBlocks then ns.SkinPartyBlocks() end end)
+    Checkbox("totFrame", "Target of target",
+        "Who your target is targeting, in the same look, right of the target frame on the cast bar's line. Click it to target them. Replaces Blizzard's small one.",
+        function() if ns.RefreshToT then ns.RefreshToT() end end)
+    Checkbox("focusFrame", "Focus frame",
+        "Your focus in the same look, just above the target frame, with its cast bar on top. Click it to target them. Replaces Blizzard's focus frame.",
+        function() if ns.RefreshFocus then ns.RefreshFocus() end end)
+    Checkbox("petFrame", "Pet frame",
+        "Your pet in the same look, left of your own frame on the cast bar's line (the target of target's mirror image). Click it to target your pet. Replaces Blizzard's pet frame.",
+        function() if ns.RefreshPet then ns.RefreshPet() end end)
+    Button("Demo", function() if ns.ToggleDemo then ns.ToggleDemo() end end,
+        "Shows the party row (you and four made-up teammates, with threat on two), two raid groups, the target of target, focus and pet where they sit, no group needed. Click again to close. Same as /ibui demo.")
     Checkbox("buffReminders", "Missing buff reminders",
         "Glowing icons on you, party and raid frames for your buffs they're missing and debuffs you can remove (click to cast).",
         function() if ns.RefreshBuffReminders then ns.RefreshBuffReminders() end end)
     Checkbox("buffCombat", "Reminders in combat too",
         "Keeps the buff and dispel icons clickable in combat: bright while needed, hidden while not (the game hides auras in combat, so buffs go by what was missing just before the pull; debuffs you can remove are drawn by the game itself on party frames, and sit dim in raids). Their spots are fixed when combat starts, so a hidden spot still casts if you click it.",
         function() if ns.RefreshBuffReminders then ns.RefreshBuffReminders() end end)
-    Checkbox("hotIcons", "Your HoTs on your and party frames",
-        "Your heal-over-time spells and shields (Rejuvenation, Regrowth, Renew, Power Word: Shield) under the left side of your own and each teammate's frame, with a timer. Updates in combat.",
+    Checkbox("hotIcons", "Your HoTs on your, party and raid frames",
+        "Your heal-over-time spells and shields (Rejuvenation, Regrowth, Renew, Power Word: Shield) under the left side of your own and each teammate's frame (inside the top-right corner of raid frames), with a timer. Updates in combat.",
         function() if ns.RefreshHots then ns.RefreshHots() end end)
+    Button("Preview buff icons", function() if ns.ToggleBuffTest then ns.ToggleBuffTest() end end,
+        "Shows every buff reminder icon on your frames so you can see where they sit. Click again to stop. Same as /ibui buffs test.")
 
-    Header("Bags")
+    Page("Bags")
     Checkbox("combinedBags", "One bag window",
-        "All bags in one window with a category sort and a Sections view. Stands down while EllesmereUI's bags are enabled. Turning off needs /reload.",
+        "All bags in one window: search, a category sort, a Sections view with pinned items and stacks shown as one, the keyring, and Sell junk at merchants. Hold Alt and click an item to pin it; Alt-right-click to mark it as junk or move it to a section. Stands down while EllesmereUI's bags are enabled. Turning off needs /reload.",
         function() if ns.RefreshBags then ns.RefreshBags() end end)
+    Checkbox("bagItemLevels", "Item levels on gear",
+        "The item level of weapons and armor in the corner of their bag slot, in the item's quality color.",
+        function() if ns.RefreshBags then ns.RefreshBags() end end)
+    Checkbox("bankWindow", "Ironbark bank window",
+        "The bank as one window like the bags: search, Sections view, pins and the category sort. Its Bank bags button shows the game's own bank window for buying slots and swapping bank bags. Needs \"One bag window\". Takes effect the next time you open the bank.")
 
+    Page("Chat & quests")
     Header("Chat")
     local chat = Settings.RegisterAddOnSetting(cat, "IRONBARKUI_chatPolish", "chatPolish",
         ns.db, Settings.VarType.Boolean, "Chat polish", ns.defaults.chatPolish)
@@ -146,9 +233,12 @@ local function Build()
 
     Checkbox("gatherPopups", "Gathering pop-ups",
         "What you skin, mine, pick or fish flashes mid-screen like quest progress does: \"Light Leather +2 (14)\", the bracket being how many you now carry. Gathering skill-ups too.")
+    Checkbox("craftPopups", "Crafting pop-ups",
+        "What you make flashes the same way: \"Linen Bandage +1 (12)\", in the item's quality color. Skill-ups in crafting professions, Cooking and First Aid too: \"Tailoring: 87\".")
     Checkbox("lootPopups", "Loot pop-ups",
-        "Everything else you pick up flashes the same way, the name in the item's quality color: drops, quest rewards, things you buy or craft.")
+        "Everything else you pick up flashes the same way, the name in the item's quality color: drops, quest rewards, things you buy.")
 
+    Page("Minimap & meters")
     Header("Minimap")
     Checkbox("minimapCollect", "Tuck addon buttons into one button",
         "Addon minimap buttons slide out from one button on the minimap's edge. Turning off needs /reload.",
@@ -160,14 +250,18 @@ local function Build()
         function() if ns.RefreshMeters then ns.RefreshMeters() end end)
     Button("Show / hide meters now", function() if ns.ToggleMeterTest then ns.ToggleMeterTest() end end,
         "Shows the meters right away (sample numbers until a real fight) so you can see them. Click again to hide. Same as /ibui meters.")
-    Button("Preview buff icons", function() if ns.ToggleBuffTest then ns.ToggleBuffTest() end end,
-        "Shows every buff reminder icon on your frames so you can see where they sit. Click again to stop. Same as /ibui buffs test.")
 
-    Settings.RegisterAddOnCategory(cat)
+    Settings.RegisterAddOnCategory(root)
 end
 
 function ns.OpenOptions()
     if category and Settings and Settings.OpenToCategory then
+        -- the game only lets an addon open Settings out of combat
+        if InCombatLockdown() then
+            ns.Print("Options open when this fight ends.")
+            ns.RunOutOfCombat("openOptions", ns.OpenOptions)
+            return
+        end
         Settings.OpenToCategory(category:GetID())
     else
         if ns.PrintHelp then ns.PrintHelp() else ns.Print("Commands: /ibui apply, /ibui revert") end
