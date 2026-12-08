@@ -11,6 +11,7 @@ Presets.lua
 EditMode.lua
 Frames.lua
 PartyBlocks.lua
+TargetOfTarget.lua
 ActionBars.lua
 ManaRegen.lua
 Bags.lua

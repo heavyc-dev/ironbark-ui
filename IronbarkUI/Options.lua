@@ -131,10 +131,38 @@ local function Build()
         function() if ns.UpdateCastGhost then ns.UpdateCastGhost() end end)
     Checkbox("tooltipCursor", "Tooltips follow mouse",
         "Tooltips that normally sit in the bottom-right corner appear beside your cursor instead. Off: they stay in the corner, above the meters.")
+    Checkbox("tooltipStyle", "Tooltips in the Ironbark look",
+        "Bronze tooltip edge, players' names and health bar in their class color. Turning off needs /reload.",
+        function() if ns.RefreshTooltips then ns.RefreshTooltips() end end)
     Checkbox("tooltipCombatHide", "Fewer tooltips in combat",
         "In combat, no tooltips for friendly units (players, pets, NPCs and their frames) or action buttons. Enemies, items, loot, buffs and debuffs, the minimap and interface buttons keep theirs. Hold Alt to see a hidden one anyway.")
 
     Header("Party & raid")
+    -- party size next to your own frame's bars; the frames are saved in the
+    -- Edit Mode layout, so a change offers to re-save it (reload)
+    local function PartySizeSlider()
+        if not (Settings.CreateSlider and Settings.CreateSliderOptions) then return end
+        local setting = Settings.RegisterAddOnSetting(cat, "IRONBARKUI_partyBlockScale", "partyBlockScale",
+            ns.db, Settings.VarType.Number, "Party frame size", ns.defaults.partyBlockScale)
+        local pending
+        setting:SetValueChangedCallback(function()
+            if pending or not ns.db.partyBlocks then return end
+            pending = true
+            C_Timer.After(0.6, function()
+                pending = nil
+                local w, h = ns.PartyBlockSize()
+                StaticPopup_Show("IRONBARKUI_PARTYBLOCKS",
+                    ("Resize your party frames to %d%% (%dx%d)?"):format(ns.db.partyBlockScale * 100 + 0.5, w, h), nil, true)
+            end)
+        end)
+        local opts = Settings.CreateSliderOptions(0.9, 1.1, 0.05)
+        if opts.SetLabelFormatter and MinimalSliderWithSteppersMixin then
+            opts:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right,
+                function(v) return ("%d%%"):format(v * 100 + 0.5) end)
+        end
+        Settings.CreateSlider(cat, setting, opts,
+            "Raid-style party frames next to your own frame's bars: 100% is the same size. The demo shows the size right away; the frames themselves are re-saved in your layout (reloads).")
+    end
     Checkbox("partyBlocks", "Raid-style party frames",
         "Your party as blocks (Blizzard's raid-style frames) in the same spot and row, sized and drawn like your own frame's bars: the same width, bar texture and rounded bronze edges, names in gold on a plate above the health bar, class icons and levels. Buff reminders, HoTs and health text come along. Switching saves your Edit Mode layout and reloads.",
         function()
@@ -143,8 +171,15 @@ local function Build()
             StaticPopup_Show("IRONBARKUI_PARTYBLOCKS", on and "Switch your party frames to blocks?"
                 or "Switch back to the classic party frames?", nil, on)
         end)
-    Button("Preview party frames", function() if ns.TogglePartyPreview then ns.TogglePartyPreview() end end,
-        "Shows you and four made-up teammates in the raid-style look, where your party sits, no group needed. Click again to close. Same as /ibui party.")
+    PartySizeSlider()
+    Checkbox("raidBlocks", "Raid frames in the same look",
+        "Raid frames get the same bar texture and rounded bronze outlines (smaller: the name stays inside the health bar). Turning off needs a reload.",
+        function() if ns.RaidBlocksChanged then ns.RaidBlocksChanged() end end)
+    Checkbox("totFrame", "Target of target",
+        "Who your target is targeting, in the same look, right of the target frame on the cast bar's line. Click it to target them. Replaces Blizzard's small one.",
+        function() if ns.RefreshToT then ns.RefreshToT() end end)
+    Button("Demo", function() if ns.ToggleDemo then ns.ToggleDemo() end end,
+        "Shows the party row (you and four made-up teammates, with threat on two), two raid groups and the target of target where they sit, no group needed. Click again to close. Same as /ibui demo.")
     Checkbox("buffReminders", "Missing buff reminders",
         "Glowing icons on you, party and raid frames for your buffs they're missing and debuffs you can remove (click to cast).",
         function() if ns.RefreshBuffReminders then ns.RefreshBuffReminders() end end)

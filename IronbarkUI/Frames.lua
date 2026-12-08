@@ -585,6 +585,7 @@ function ns.Debug()
     add("frames: playerBar=%s targetBar=%s targetScale=%s", tostring(BarScreenWidth(PlayerFrame)),
         tostring(BarScreenWidth(TargetFrame)), tostring(TargetFrame and TargetFrame:GetScale()))
     if ns.PartyBlockStats then add("%s", ns.PartyBlockStats()) end
+    if ns.ToTStats then add("%s", ns.ToTStats()) end
     if ns.BarGaps then add("%s", ns.BarGaps()) end
     if ns.BagStats then add("%s", ns.BagStats()) end
     if ns.ThemeStats then add("%s", ns.ThemeStats()) end
