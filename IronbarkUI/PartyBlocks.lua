@@ -213,6 +213,7 @@ local function SkinAll()
         if cpf.title then cpf.title:SetAlpha(0) end
     end
     for _, f in ipairs(Members()) do pcall(Skin, f) end
+    UpdateAllPower()
     if ns.UpdatePartyLevels then pcall(ns.UpdatePartyLevels) end
     if ns.PlaceHots then ns.PlaceHots() end
 end
@@ -242,6 +243,54 @@ local function OnName(f)
     f.name:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
 end
 
+-------------------------------------------------------------------------------
+--  Power numbers (mana / rage / energy) on each block's power bar, as on your
+--  own frame: "961 | 100%" (or just the value with compact text off), always
+--  with "Always show numbers" on, else in combat and on mouseover. Our own
+--  text on the game's bar; only text changes, so it updates in combat too.
+-------------------------------------------------------------------------------
+local Abbrev = AbbreviateNumbers or tostring
+
+local function PowerString(f)
+    local fs = f.__ibuiPower
+    if fs then return fs end
+    local bar = f.powerBar
+    if not bar then return nil end
+    fs = bar:CreateFontString(nil, "OVERLAY", TextStatusBarText and "TextStatusBarText" or "GameFontHighlightSmall")
+    fs:SetPoint("CENTER", bar, "CENTER", 0, 0)
+    f.__ibuiPower = fs
+    if not f.__ibuiHover then
+        f.__ibuiHover = true
+        f:HookScript("OnEnter", function(self) pcall(ns.UpdateBlockPower, self) end)
+        f:HookScript("OnLeave", function(self) pcall(ns.UpdateBlockPower, self) end)
+    end
+    return fs
+end
+
+function ns.UpdateBlockPower(f)
+    if not ns.db.partyBlocks then return end
+    local fs = PowerString(f)
+    if not fs then return end
+    local unit = f.displayedUnit or f.unit
+    local show = unit and UnitExists(unit) and UnitIsConnected(unit) and not UnitIsDeadOrGhost(unit)
+        and f.powerBar:IsShown()
+        and (ns.db.alwaysText or InCombatLockdown() or f:IsMouseOver())
+    if not show then
+        fs:Hide()
+        return
+    end
+    if ns.db.compactText and ns.PowerText then
+        ns.PowerText(fs, unit)
+    else
+        fs:SetFormattedText("%s", Abbrev(UnitPower(unit, UnitPowerType(unit))))
+    end
+    fs:Show()
+end
+
+local function UpdateAllPower()
+    for _, f in ipairs(Members()) do pcall(ns.UpdateBlockPower, f) end
+end
+
 local function OnStatusText(f)
     if not (ns.db.partyBlocks and ns.db.compactText and ns.HealthText and ns.IsPartyBlock(f)) then return end
     local fs, unit = f.statusText, f.displayedUnit or f.unit
@@ -268,6 +317,23 @@ ns.OnLogin(function()
         pcall(ev.RegisterEvent, ev, e)
     end
     ev:SetScript("OnEvent", Queue)
+    -- power numbers: straight away, by unit (no queue: they change often)
+    local pev = CreateFrame("Frame")
+    for _, e in ipairs({ "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER", "UNIT_CONNECTION",
+        "UNIT_HEALTH", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "GROUP_ROSTER_UPDATE" }) do
+        pcall(pev.RegisterEvent, pev, e)
+    end
+    pev:SetScript("OnEvent", function(_, event, unit)
+        if not (event:find("^UNIT_") and unit) then
+            C_Timer.After(0, UpdateAllPower) -- combat state / roster: every block
+            return
+        end
+        if event == "UNIT_HEALTH" and not UnitIsDeadOrGhost(unit) then return end -- only deaths matter here
+        for _, f in ipairs(Members()) do
+            local u = f.displayedUnit or f.unit
+            if u and (u == unit or UnitIsUnit(u, unit)) then pcall(ns.UpdateBlockPower, f) end
+        end
+    end)
     Queue()
     -- blocks saved at another size (an older version, or your own frame
     -- changed size since): say how to match them again
@@ -338,6 +404,11 @@ local function MockBlock(parent, s, w, h)
     local max = s.maxHealth or 4200
     text:SetFormattedText("%s | %d%%", (AbbreviateNumbers or tostring)(math.floor(max * s.health)),
         math.floor(s.health * 100 + 0.5))
+    local ptext = pb:CreateFontString(nil, "OVERLAY", TextStatusBarText and "TextStatusBarText" or "GameFontHighlightSmall")
+    ptext:SetPoint("CENTER", pb, "CENTER", 0, 0)
+    local pmax = (s.class == "WARRIOR" or s.class == "ROGUE") and 100 or 3800
+    ptext:SetFormattedText("%s | %d%%", (AbbreviateNumbers or tostring)(math.floor(pmax * s.power)),
+        math.floor(s.power * 100 + 0.5))
 
     -- level badge, as Frames.lua draws it
     local b = CreateFrame("Frame", nil, f)

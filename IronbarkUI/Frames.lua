@@ -82,6 +82,8 @@ local function PowerText(fs, unit)
     end
 end
 
+ns.PowerText = PowerText
+
 local function HookText(bar, isHealth)
     if not bar or bar.__ibuiText or not bar.UpdateTextStringWithValues then return end
     bar.__ibuiText = true
@@ -556,6 +558,7 @@ function ns.RefreshFrames()
     RecolorAll()
     QueueRow()
     SetCombatText(InCombatLockdown())
+    if ns.SkinPartyBlocks then ns.SkinPartyBlocks() end -- their power numbers follow the same options
 end
 
 -------------------------------------------------------------------------------
