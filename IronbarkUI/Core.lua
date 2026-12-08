@@ -152,6 +152,39 @@ blocked:SetScript("OnEvent", function(_, event, addon, func)
 end)
 
 -------------------------------------------------------------------------------
+--  Lua errors in Ironbark's own code outside ns.Try (event handlers, hooks,
+--  timers) go to the game's error handler, which shows nothing while
+--  "Display Lua errors" is off. Keep them in errorLog as well, then hand every
+--  error on, unchanged, to the handler that was there before.
+-------------------------------------------------------------------------------
+local MINE = "AddOns/IronbarkUI/"
+local errorCount = {}
+local function NoteLuaError(msg)
+    local text = tostring(msg)
+    local stack = debugstack and debugstack(4, 12, 0) or ""
+    if not (text:find(MINE, 1, true) or stack:find(MINE, 1, true)) then return end
+    local first = text:match("^[^\n]*") or text
+    errorCount[first] = (errorCount[first] or 0) + 1
+    if errorCount[first] > 3 then return end -- one that repeats: the first few are enough
+    local log = ns.db and ns.db.errorLog
+    if log then
+        log[#log + 1] = ("%s | lua error | %s\n%s"):format(date("%m/%d %H:%M:%S"), text, stack)
+        while #log > 30 do table.remove(log, 1) end
+    end
+    if errorCount[first] == 1 and GetCVar("scriptErrors") ~= "1" then
+        print("|cff8fbc5aIronbark UI|r: |cffff5555error|r " .. first .. " (noted for support)")
+    end
+end
+
+if seterrorhandler and geterrorhandler then
+    local previous = geterrorhandler()
+    pcall(seterrorhandler, function(msg, ...)
+        pcall(NoteLuaError, msg)
+        if previous then return previous(msg, ...) end
+    end)
+end
+
+-------------------------------------------------------------------------------
 --  Combat queue: protected work (Edit Mode writes, frame anchors) waits for
 --  PLAYER_REGEN_ENABLED. Keyed so repeated requests collapse into one.
 -------------------------------------------------------------------------------
@@ -241,6 +274,7 @@ local HELP = {
     { "/ibui party on|off", "raid-style party frames on / off (reloads)" },
     { "/ibui probe", "support: 40s of notes on heals and auras, saved on /reload" },
     { "/ibui debug", "save diagnostics (then /reload)" },
+    { "/ibui trace", "turn the game's taint log on or off (for blocked-action reports)" },
     { "/ibui bars", "save what's on every action slot (then /reload)" },
     { "/ibui reset", "Ironbark's options back to defaults (keeps your saved copies)" },
     { "/ibui help", "this list" },
@@ -295,6 +329,12 @@ SlashCmdList.IRONBARKUI = function(msg)
         ns.DumpBars()
     elseif cmd == "keybinds" then
         if arg == "undo" then ns.UndoKeybinds() else StaticPopup_Show("IRONBARKUI_KEYBINDS") end
+    elseif cmd == "trace" then
+        -- the game writes Logs/taint.log: which addon code made Blizzard's untrusted
+        local on = GetCVar("taintLog") ~= "1"
+        SetCVar("taintLog", on and "1" or "0")
+        ns.Print(on and "Taint log on: it fills Logs/taint.log as you play (written out on /reload or logout). /ibui trace again to turn it off."
+            or "Taint log off.")
     elseif cmd == "debug" then
         ns.Debug()
     elseif cmd == "layout" then
