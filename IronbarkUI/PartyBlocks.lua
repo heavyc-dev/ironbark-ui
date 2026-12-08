@@ -23,8 +23,9 @@
 -------------------------------------------------------------------------------
 local _, ns = ...
 
-local EDGE   = 2    -- frame edge to the bars: room for their rounded outline
-local SEAM   = 3    -- plate to health to power: their outlines just meet
+local OUTLINE = 12  -- outline weight (tooltip edge size): heavier, like your own frame's
+local EDGE   = 3    -- frame edge to the bars: room for their rounded outline
+local SEAM   = 5    -- plate to health to power: their outlines just meet
 local BAR    = "Interface\\TargetingFrame\\UI-StatusBar"
 local BRONZE = { 0.62, 0.5, 0.3 }        -- the edge of your own frame's bars
 local DARK   = { 0.06, 0.05, 0.03, 0.95 }
@@ -154,7 +155,7 @@ end
 -- the edge around each of your own frame's bars: the tooltip edge drawn thin,
 -- over the piece so its square corners sit under the curve.
 local ROUND = "Interface\\Tooltips\\UI-Tooltip-Border"
-local OUT = 2 -- outline reaches this far past the piece
+local OUT = EDGE -- outline reaches this far past the piece
 
 local function Outline(f, d, key, piece)
     local o = d[key]
@@ -162,7 +163,7 @@ local function Outline(f, d, key, piece)
         o = CreateFrame("Frame", nil, f, BackdropTemplateMixin and "BackdropTemplate" or nil)
         o:EnableMouse(false)
         if o.SetBackdrop then
-            o:SetBackdrop({ edgeFile = ROUND, edgeSize = 8 })
+            o:SetBackdrop({ edgeFile = ROUND, edgeSize = OUTLINE })
             o:SetBackdropBorderColor(BRONZE[1], BRONZE[2], BRONZE[3])
         end
         d[key] = o
