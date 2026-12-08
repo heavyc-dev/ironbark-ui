@@ -506,6 +506,7 @@ end
 
 local function SkinAll()
     if not (ns.db.partyBlocks or ns.db.raidBlocks) then return end
+    if ns.NativeFramesLoaded() then return end -- Better Native Frames draws them
     if InCombatLockdown() then
         ns.RunOutOfCombat("blocks", SkinAll)
         return
@@ -626,6 +627,7 @@ end
 
 ns.OnLogin(function()
     if not (ns.db.partyBlocks or ns.db.raidBlocks) then return end
+    if ns.NativeFramesLoaded() then return end -- Better Native Frames draws them
     InstallHooks()
     Queue()
     if not ns.db.partyBlocks then return end

@@ -171,6 +171,12 @@ end
 local initCallbacks = {}
 function ns.OnLogin(fn) initCallbacks[#initCallbacks + 1] = fn end
 
+-- Better Native Frames (the stand-alone version of the party / raid look and
+-- the small frames) is loaded: Ironbark leaves those frames to it
+function ns.NativeFramesLoaded()
+    return C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("BetterNativeFrames") or false
+end
+
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("ADDON_LOADED")
 ev:RegisterEvent("PLAYER_LOGIN")

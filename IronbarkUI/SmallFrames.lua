@@ -239,6 +239,7 @@ end
 
 local function Enable(key)
     local spec = SPECS[key]
+    if ns.NativeFramesLoaded() then return end -- Better Native Frames has its own
     if InCombatLockdown() then
         ns.RunOutOfCombat("small:" .. key, function() Enable(key) end)
         return
