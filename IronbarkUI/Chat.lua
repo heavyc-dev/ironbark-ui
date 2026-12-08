@@ -947,6 +947,23 @@ local function KeepHidden(f)
     end)
 end
 
+-- Only the hide button blocks the mouse (auto-hide must still feel hover).
+-- The game refuses EnableMouse on the chat windows in combat, even with no
+-- change, so: only on a real change, and a change in combat waits for it to end.
+local function ChatMouse()
+    if InCombatLockdown() then
+        ns.RunOutOfCombat("chatMouse", ChatMouse)
+        return
+    end
+    local want = not ns.db.chatHidden
+    for _, f in pairs(ChatParts()) do
+        if f and f.EnableMouse and f ~= GeneralDockManager
+            and not (f.IsMouseEnabled and f:IsMouseEnabled() == want) then
+            pcall(f.EnableMouse, f, want)
+        end
+    end
+end
+
 function ns.SetChatHidden(hidden, auto)
     if auto then
         ns.chatAutoHidden = hidden and true or nil
@@ -960,11 +977,10 @@ function ns.SetChatHidden(hidden, auto)
         if f then
             KeepHidden(f)
             f:SetAlpha(h and 0 or 1)
-            -- only the button's hide blocks the mouse; auto-hide must still feel hover
-            if f.EnableMouse and f ~= GeneralDockManager then f:EnableMouse(not ns.db.chatHidden) end
         end
     end
     settingAlpha = false
+    ChatMouse()
     if hideButton then
         -- right half of the arrow points left (hide), left half points right (show)
         local l, r = 0.5, 1
