@@ -234,6 +234,9 @@ local function Holder(member)
         -- the health/mana bars
         local below = member.manabar
         h:SetPoint("TOPRIGHT", below, "BOTTOMRIGHT", 0, -3)
+    elseif ns.IsPartyBlock and ns.IsPartyBlock(member) then
+        -- party block: under its bottom-right corner, as on the classic frames
+        h:SetPoint("TOPRIGHT", member, "BOTTOMRIGHT", 0, -3)
     else
         -- raid-style block: inside its bottom-right corner
         h:SetPoint("BOTTOMRIGHT", member, "BOTTOMRIGHT", -3, 3)
@@ -718,6 +721,23 @@ if type(PartyMemberFrame_RefreshBuffs) == "function" then
     hooksecurefunc("PartyMemberFrame_RefreshBuffs", function(m) if m then HidePartyAuras(m) end end)
 end
 
+-- The same on the party blocks (PartyBlocks.lua): the game's buff icons in
+-- the corner double up with ours. Its debuffs stay: they sit inside the
+-- block, and show what you can't remove too.
+local function HideBlockBuffs(f)
+    if not (ns.db.partyBlocks and (ns.db.buffReminders or ns.db.hotIcons)) then return end
+    if not (ns.IsPartyBlock and ns.IsPartyBlock(f)) then return end
+    for _, b in ipairs(f.buffFrames or {}) do b:Hide() end
+end
+ns.OnLogin(function()
+    if not ns.db.partyBlocks then return end
+    for _, fn in ipairs({ "CompactUnitFrame_UpdateAuras", "CompactUnitFrame_UpdateBuffs" }) do
+        if type(_G[fn]) == "function" then
+            hooksecurefunc(fn, function(f) pcall(HideBlockBuffs, f) end)
+        end
+    end
+end)
+
 -------------------------------------------------------------------------------
 --  Your HoTs: under the left side of your own frame and each classic party frame
 --  (mirroring the reminders on the right), with a timer sweep. Display only,
@@ -867,6 +887,9 @@ local function HotFrames()
     local list = {}
     if PlayerFrame and PlayerFrame.unit then list[#list + 1] = PlayerFrame end
     for _, m in ipairs(ns.ClassicPartyMembers and ns.ClassicPartyMembers() or {}) do list[#list + 1] = m end
+    if ns.db.partyBlocks and ns.PartyBlockMembers then
+        for _, m in ipairs(ns.PartyBlockMembers()) do list[#list + 1] = m end
+    end
     return list
 end
 

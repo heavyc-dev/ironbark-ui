@@ -69,6 +69,8 @@ local function HealthText(fs, unit)
     end
 end
 
+ns.HealthText = HealthText -- the party blocks' text too (PartyBlocks.lua)
+
 local function PowerText(fs, unit)
     local pType = UnitPowerType(unit)
     if UnitPowerPercent and SCALE100 then
@@ -250,7 +252,9 @@ local function LevelBadge(m)
     local portrait = m.portrait or m.Portrait or (m.PartyMemberFrameContainer and m.PartyMemberFrameContainer.Portrait)
     local b = CreateFrame("Frame", nil, m)
     b:SetSize(BADGE, BADGE)
-    if portrait then
+    if ns.IsPartyBlock and ns.IsPartyBlock(m) then
+        ns.PlaceBlockBadge(b, m) -- left end of the block's name strip
+    elseif portrait then
         b:SetPoint("CENTER", portrait, "BOTTOMLEFT", 5, 5)
     else
         b:SetPoint("TOPLEFT", m, "TOPLEFT", 2, -30)
@@ -273,7 +277,11 @@ local function LevelBadge(m)
 end
 
 local function UpdatePartyLevels()
-    for _, m in ipairs(ClassicPartyMembers()) do
+    local members = ClassicPartyMembers()
+    if ns.db.partyBlocks and ns.PartyBlockMembers then
+        for _, m in ipairs(ns.PartyBlockMembers()) do members[#members + 1] = m end
+    end
+    for _, m in ipairs(members) do
         local unit = m.unit
         local b = LevelBadge(m)
         if unit and UnitExists(unit) then
@@ -565,6 +573,7 @@ function ns.Debug()
     add("party row: %s", tostring(ns.partyRowInfo))
     add("frames: playerBar=%s targetBar=%s targetScale=%s", tostring(BarScreenWidth(PlayerFrame)),
         tostring(BarScreenWidth(TargetFrame)), tostring(TargetFrame and TargetFrame:GetScale()))
+    if ns.PartyBlockStats then add("%s", ns.PartyBlockStats()) end
     if ns.BarGaps then add("%s", ns.BarGaps()) end
     if ns.BagStats then add("%s", ns.BagStats()) end
     if ns.ThemeStats then add("%s", ns.ThemeStats()) end

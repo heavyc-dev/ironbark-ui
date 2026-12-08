@@ -14,6 +14,14 @@ local CHAT_FLAGS = {
     "chatShiftScroll", "chatUrls", "chatCopy", "chatStickyWhisper", "chatHistory", "chatSpamFilter", "chatOnlyMine",
 }
 
+StaticPopupDialogs["IRONBARKUI_PARTYBLOCKS"] = {
+    text = "%s\n\nThis saves your Edit Mode layout and reloads.",
+    button1 = ACCEPT or "Accept",
+    button2 = CANCEL,
+    OnAccept = function(_, on) if ns.SetPartyBlocks then ns.SetPartyBlocks(on) end end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+}
+
 local function Build()
     if not (Settings and Settings.RegisterVerticalLayoutCategory) then return end
     local root, rootLayout = Settings.RegisterVerticalLayoutCategory("Ironbark UI")
@@ -127,6 +135,16 @@ local function Build()
         "In combat, no tooltips for friendly units (players, pets, NPCs and their frames) or action buttons. Enemies, items, loot, buffs and debuffs, the minimap and interface buttons keep theirs. Hold Alt to see a hidden one anyway.")
 
     Header("Party & raid")
+    Checkbox("partyBlocks", "Raid-style party frames",
+        "Your party as blocks (Blizzard's raid-style frames) in the same spot and row, drawn like the rest of the game: a gold rim, the classic bar texture, names in gold above the health bar, level badges. Buff reminders, HoTs and health text come along. Switching saves your Edit Mode layout and reloads.",
+        function()
+            local on = ns.db.partyBlocks
+            ns.db.partyBlocks = not on -- until the switch goes through
+            StaticPopup_Show("IRONBARKUI_PARTYBLOCKS", on and "Switch your party frames to blocks?"
+                or "Switch back to the classic party frames?", nil, on)
+        end)
+    Button("Preview party frames", function() if ns.TogglePartyPreview then ns.TogglePartyPreview() end end,
+        "Shows you and four made-up teammates in the raid-style look, where your party sits, no group needed. Click again to close. Same as /ibui party.")
     Checkbox("buffReminders", "Missing buff reminders",
         "Glowing icons on you, party and raid frames for your buffs they're missing and debuffs you can remove (click to cast).",
         function() if ns.RefreshBuffReminders then ns.RefreshBuffReminders() end end)

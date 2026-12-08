@@ -10,6 +10,7 @@ Core.lua
 Presets.lua
 EditMode.lua
 Frames.lua
+PartyBlocks.lua
 ActionBars.lua
 ManaRegen.lua
 Bags.lua

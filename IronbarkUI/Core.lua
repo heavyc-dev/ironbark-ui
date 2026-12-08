@@ -23,6 +23,7 @@ ns.defaults = {
     buffReminders     = true,     -- missing-buff icons on you, party and raid frames
     buffCombat        = true,     -- ...kept up (and clickable) in combat
     hotIcons          = true,     -- your HoTs under the left side of party frames
+    partyBlocks       = false,    -- raid-style party frames in the native look (PartyBlocks.lua)
     combinedBags      = true,     -- one bag window
     bagItemLevels     = true,     -- item level on weapons and armor in the bag window
     bankWindow        = true,     -- Ironbark's bank window (needs combinedBags)
@@ -223,6 +224,7 @@ local HELP = {
     { "/ibui copy", "list the current chat tab's recent messages; pick some, Ctrl+C" },
     { "/ibui meters", "show / hide the meters now" },
     { "/ibui buffs test", "preview every buff reminder icon" },
+    { "/ibui party [on|off]", "preview raid-style party frames; on / off switches (reloads)" },
     { "/ibui probe", "support: 40s of notes on heals and auras, saved on /reload" },
     { "/ibui debug", "save diagnostics (then /reload)" },
     { "/ibui bars", "save what's on every action slot (then /reload)" },
@@ -259,6 +261,12 @@ SlashCmdList.IRONBARKUI = function(msg)
         end
     elseif cmd == "copy" then
         if ns.CopyChat then ns.CopyChat() end
+    elseif cmd == "party" then
+        if arg == "on" or arg == "off" then
+            if ns.SetPartyBlocks then ns.SetPartyBlocks(arg == "on") end
+        elseif ns.TogglePartyPreview then
+            ns.TogglePartyPreview()
+        end
     elseif cmd == "buffs" and arg == "test" then
         if ns.ToggleBuffTest then ns.ToggleBuffTest() end
     elseif cmd == "probe" then
