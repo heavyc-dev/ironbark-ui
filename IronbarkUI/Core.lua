@@ -26,6 +26,7 @@ ns.defaults = {
     partyBlocks       = false,    -- raid-style party frames in the native look (PartyBlocks.lua)
     partyBlockScale   = 1,        -- their size next to your own frame's bars (0.9 - 1.1)
     raidBlocks        = true,     -- raid frames in the same look
+    dispelOutline     = true,     -- party / raid outline in the color of a debuff you can remove
     totFrame          = true,     -- Ironbark's target of target, right of the target frame
     focusFrame        = true,     -- Ironbark's focus frame, above the target frame
     petFrame          = true,     -- Ironbark's pet frame, left of your own frame

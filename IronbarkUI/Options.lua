@@ -175,6 +175,9 @@ local function Build()
     Checkbox("raidBlocks", "Raid frames in the same look",
         "Raid frames get the same bar texture and rounded bronze outlines (smaller: the name stays inside the health bar). Turning off needs a reload.",
         function() if ns.RaidBlocksChanged then ns.RaidBlocksChanged() end end)
+    Checkbox("dispelOutline", "Dispel color on the outline",
+        "When a party or raid member has a debuff you can remove, their frame's outline takes its type's color (magic blue, curse purple, poison green, disease brown). White if the game hides the type in combat.",
+        function() if ns.SkinPartyBlocks then ns.SkinPartyBlocks() end end)
     Checkbox("totFrame", "Target of target",
         "Who your target is targeting, in the same look, right of the target frame on the cast bar's line. Click it to target them. Replaces Blizzard's small one.",
         function() if ns.RefreshToT then ns.RefreshToT() end end)

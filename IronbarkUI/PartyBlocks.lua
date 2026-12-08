@@ -14,6 +14,9 @@
 --    * threat: the outline takes the game's threat colors (yellow, orange,
 --      red = has aggro); when combat hides threat from addons, Blizzard's own
 --      aggro glow is left to show it instead
+--    * dispel: a debuff you can remove colors the outline by its type (magic
+--      blue, curse purple, poison green, disease brown), over threat; white
+--      when the game hides which type it is
 --
 --  Every frame is still Blizzard's: clicks, targeting, range fading, debuffs,
 --  the dispel highlight all work as before. This file only changes looks,
@@ -335,6 +338,33 @@ local function PaintThreat(f, st)
     end
 end
 
+-------------------------------------------------------------------------------
+--  Dispel on the outline: a debuff YOU can remove (the game's RAID filter on
+--  harmful auras means exactly that) colors it by type. Wins over threat:
+--  it's the one you can act on.
+-------------------------------------------------------------------------------
+local DISPEL = {
+    Magic = { 0.2, 0.6, 1.0 }, Curse = { 0.6, 0.0, 1.0 },
+    Poison = { 0.0, 0.6, 0.0 }, Disease = { 0.6, 0.4, 0.0 },
+}
+local DISPEL_UNKNOWN = { 1, 1, 1 } -- there is one; its type is hidden right now
+
+-- the color for unit's removable debuff, or nil
+local function DispelOf(unit)
+    if not (ns.db.dispelOutline and C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return nil end
+    for i = 1, 40 do
+        local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, "HARMFUL|RAID")
+        if not ok or not aura or isSecret(aura) then return nil end
+        local kind = aura.dispelName
+        if isSecret(kind) then
+            ns.dispelHidden = (ns.dispelHidden or 0) + 1
+            return DISPEL_UNKNOWN
+        end
+        if kind and DISPEL[kind] then return DISPEL[kind] end
+    end
+end
+
+-- the outline: dispel color, else threat, else bronze
 local function UpdateThreat(f)
     if not (f.__ibuiDeco and StyleOf(f)) then return end
     local unit = f.displayedUnit or f.unit
@@ -343,14 +373,21 @@ local function UpdateThreat(f)
         return
     end
     local st = ThreatOf(unit)
+    local okD, dc = pcall(DispelOf, unit)
+    dc = okD and dc or nil
     if st == nil then
         -- hidden: Blizzard's own aggro glow (it may still read it) says it
         ns.threatHidden = (ns.threatHidden or 0) + 1
         if f.aggroHighlight then f.aggroHighlight:SetAlpha(1) end
-        PaintThreat(f, 0)
+        st = 0
     else
         ns.threatRead = (ns.threatRead or 0) + 1
-        if f.aggroHighlight then f.aggroHighlight:SetAlpha(0) end -- the outline says it
+        -- the outline says it, unless a dispel color has it: then Blizzard's glow
+        if f.aggroHighlight then f.aggroHighlight:SetAlpha((dc and st > 0) and 1 or 0) end
+    end
+    if dc then
+        SetEdgeColor(f, dc[1], dc[2], dc[3])
+    else
         PaintThreat(f, st)
     end
 end
@@ -544,6 +581,11 @@ local function InstallHooks()
     if type(CompactUnitFrame_UpdateAggroHighlight) == "function" then
         hooksecurefunc("CompactUnitFrame_UpdateAggroHighlight", function(f) pcall(UpdateThreat, f) end)
     end
+    -- the game redraws a frame's auras on each of its aura changes: the
+    -- dispel color follows
+    if type(CompactUnitFrame_UpdateAuras) == "function" then
+        hooksecurefunc("CompactUnitFrame_UpdateAuras", function(f) pcall(UpdateThreat, f) end)
+    end
     if CompactPartyFrame then CompactPartyFrame:HookScript("OnShow", Queue) end
     if CompactRaidFrameContainer then CompactRaidFrameContainer:HookScript("OnShow", Queue) end
 
@@ -621,7 +663,7 @@ local SAMPLES = {
     { class = "WARRIOR", level = 60, health = 0.86, power = 0.35, threat = 3 },
     { class = "PRIEST",  level = 60, health = 1.00, power = 0.72, hot = true },
     { class = "MAGE",    level = 59, health = 0.54, power = 0.90, missing = true, threat = 1 },
-    { class = "ROGUE",   level = 58, health = 0.23, power = 1.00 },
+    { class = "ROGUE",   level = 58, health = 0.23, power = 1.00, dispel = "Poison" },
 }
 local RAID_CLASSES = { "WARRIOR", "PRIEST", "MAGE", "ROGUE", "DRUID", "PALADIN", "HUNTER", "WARLOCK",
     "SHAMAN", "WARRIOR" }
@@ -666,6 +708,7 @@ local function MockBars(parent, s, w, h, st)
     if c then hb:SetStatusBarColor(c.r, c.g, c.b) end
     pb:SetStatusBarColor(PowerColor(TokenFor(s.class)))
     PaintThreat(f, s.threat or 0)
+    if s.dispel and DISPEL[s.dispel] then SetEdgeColor(f, unpack(DISPEL[s.dispel])) end
     return f, m, hb, pb
 end
 
@@ -738,7 +781,7 @@ local function BuildPartyDemo(p, w, h)
         if ok and block then block:SetPoint("TOPLEFT", row, "TOPLEFT", (i - 1) * w, 0) end
     end
     row:SetSize(#list * w, h)
-    Label(row, "Party  |cffaaaaaa(outline = threat: yellow about to pull, red has aggro)|r")
+    Label(row, "Party  |cffaaaaaa(outline: threat yellow / red; a debuff you can remove in its type's color)|r")
     -- where the party row sits; UI units, as the blocks at frame size 100%
     local pf = PartyFrame
     if pf and pf:GetTop() then
@@ -767,7 +810,7 @@ local function BuildRaidDemo(p)
     for i, class in ipairs(RAID_CLASSES) do
         local s = { class = class, health = ({ 1, 0.9, 0.62, 0.35, 1 })[(i - 1) % 5 + 1], power = 0.7,
             threat = (i == 1) and 3 or nil, hot = (i == 1 or i == 4 or i == 7) or nil,
-            missing = (i == 3 or i == 9) or nil }
+            missing = (i == 3 or i == 9) or nil, dispel = (i == 6) and "Magic" or nil }
         local ok, block = pcall(MockRaidBlock, box, s, w, h)
         if ok and block then
             block:SetPoint("TOPLEFT", box, "TOPLEFT", ((i - 1) % 5) * w, -math.floor((i - 1) / 5) * h)
@@ -831,7 +874,7 @@ function ns.PartyBlockStats()
     local w, h = ns.PartyBlockSize()
     local raidShown = 0
     for _, f in ipairs(RaidMembers()) do if f:IsShown() then raidShown = raidShown + 1 end end
-    return ("blocks: party=%s want=%dx%d frames=%d shown=%d%s raid=%s shown=%d threat read=%d hidden=%d"):format(
+    return ("blocks: party=%s want=%dx%d frames=%d shown=%d%s raid=%s shown=%d threat read=%d hidden=%d dispelHidden=%d"):format(
         tostring(ns.db.partyBlocks), w, h, #PartyMembers(), shown, at, tostring(ns.db.raidBlocks), raidShown,
-        ns.threatRead or 0, ns.threatHidden or 0)
+        ns.threatRead or 0, ns.threatHidden or 0, ns.dispelHidden or 0)
 end

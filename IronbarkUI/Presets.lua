@@ -32,7 +32,7 @@ local _, ns = ...
 
 -- bump when the layout below changes: players who applied an older one are
 -- offered the new one at login (layout only)
-ns.LAYOUT_VERSION = 6 -- 4: center column anchored from the bottom edge (UI scale slider); 5: cast bar row 30 lower; 6: bigger raid frames
+ns.LAYOUT_VERSION = 7 -- 4: center column anchored from the bottom edge (UI scale slider); 5: cast bar row 30 lower; 6: bigger raid frames; 7: pet bar placed
 
 ns.presets = {
     ironbark = {
@@ -55,6 +55,11 @@ ns.presets = {
                 -- forms: a small column left of your portrait, centered on it
                 StanceBar = { anchor = { "RIGHT", "PlayerFrame", "LEFT", -4, 0 }, iconSize = 70,
                               horizontal = false, rows = 1 },
+                -- pet buttons: 2 rows of 5 left of the pet frame (SmallFrames.lua:
+                -- 6 + 112 wide + 6 left of your frame), on the cast bar's line.
+                -- No class has both a pet and a stance bar.
+                PetActionBar = { anchor = { "RIGHT", "PlayerFrame", "LEFT", -124, 0 }, iconSize = 80,
+                                 horizontal = true, rows = 2 },
             },
         },
         unitFrames = {
