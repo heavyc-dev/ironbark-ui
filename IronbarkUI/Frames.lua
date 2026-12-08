@@ -255,7 +255,14 @@ local function LevelBadge(m)
     local b = CreateFrame("Frame", nil, m)
     b:SetSize(BADGE, BADGE)
     if ns.IsPartyBlock and ns.IsPartyBlock(m) then
-        ns.PlaceBlockBadge(b, m) -- left end of the block's name strip
+        -- party blocks: just the number, at the right end of the name plate
+        -- (their class icon has the badge's spot)
+        b:SetFrameLevel(m:GetFrameLevel() + 8)
+        b:EnableMouse(false)
+        b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        ns.PlaceBlockLevel(b, m)
+        m.__ibuiLevel = b
+        return b
     elseif portrait then
         b:SetPoint("CENTER", portrait, "BOTTOMLEFT", 5, 5)
     else
@@ -285,6 +292,7 @@ local function UpdatePartyLevels()
     end
     for _, m in ipairs(members) do
         local unit = m.unit
+        if ns.UpdateBlockClass and ns.IsPartyBlock(m) then pcall(ns.UpdateBlockClass, m) end
         local b = LevelBadge(m)
         if unit and UnitExists(unit) then
             local lvl = UnitLevel(unit)

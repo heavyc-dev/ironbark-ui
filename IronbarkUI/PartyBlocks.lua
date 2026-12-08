@@ -8,7 +8,8 @@
 --      bar and power bar as tall as yours (measured from the live frame)
 --    * the same bar texture, square bronze edges and dark seams between the
 --      plate and the bars, the name in gold on the plate
---    * the same round level badge as the classic party frames
+--    * a round class icon (the game's own class circles) at the plate's left
+--      end, the level at its right end, colored by difficulty
 --    * Blizzard's thin raid borders and the party box around them hidden
 --
 --  Every frame is still Blizzard's: clicks, targeting, range fading, debuffs,
@@ -29,7 +30,8 @@ local BRONZE = { 0.62, 0.5, 0.3 }        -- the edge of your own frame's bars
 local DARK   = { 0.06, 0.05, 0.03, 0.95 }
 local PLATE  = { 0.42, 0.34, 0.22 }       -- the name plate, tinted bar texture
 local GOLD   = { 1, 0.82, 0 }             -- GameFontNormal's gold
-local RIM    = { 0.72, 0.6, 0.3 }         -- level badge rim, as Frames.lua
+local CLASS_CIRCLES = "Interface\\TargetingFrame\\UI-Classes-Circles"
+local LEVEL_W = 18                         -- room for the level at the plate's right end
 
 -- Edit Mode slider limits for raid-style party frames on this client
 local MIN_W, MAX_W, MIN_H, MAX_H = 72, 144, 36, 72
@@ -83,13 +85,65 @@ end
 
 local function BadgeSize(m) return m.plate + 4 end
 
--- level badge: the left end of the name plate (Frames.lua makes the badge)
-function ns.PlaceBlockBadge(b, f)
-    local m = Metrics(f:GetHeight() > 0 and f:GetHeight() or select(2, ns.PartyBlockSize()))
-    local s = BadgeSize(m)
-    b:SetSize(s, s)
+local function FrameMetrics(f)
+    return Metrics(f:GetHeight() > 0 and f:GetHeight() or select(2, ns.PartyBlockSize()))
+end
+
+-- the level: plain text at the right end of the name plate (Frames.lua makes
+-- it and colors it by difficulty)
+function ns.PlaceBlockLevel(b, f)
+    local m = FrameMetrics(f)
+    b:SetSize(LEVEL_W, m.plate)
     b:ClearAllPoints()
-    b:SetPoint("CENTER", f, "TOPLEFT", EDGE + s / 2 - 1, -(EDGE + m.plate / 2))
+    b:SetPoint("RIGHT", f, "TOPRIGHT", -(EDGE + 1), -(EDGE + m.plate / 2))
+    b.text:ClearAllPoints()
+    b.text:SetPoint("RIGHT", b, "RIGHT", 0, 0)
+    b.text:SetJustifyH("RIGHT")
+end
+
+-- the class icon: a round class crest at the left end of the plate, where
+-- the classic frames have their portrait
+local function ClassIcon(f)
+    local c = f.__ibuiClass
+    if c then return c end
+    c = CreateFrame("Frame", nil, f)
+    c:SetFrameLevel(f:GetFrameLevel() + 8)
+    c:EnableMouse(false)
+    c.tex = c:CreateTexture(nil, "ARTWORK")
+    c.tex:SetAllPoints()
+    c.tex:SetTexture(CLASS_CIRCLES)
+    f.__ibuiClass = c
+    return c
+end
+
+local function ShowClass(c, class)
+    local tc = class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]
+    if tc then
+        c.tex:SetTexCoord(tc[1], tc[2], tc[3], tc[4])
+        c:Show()
+    else
+        c:Hide()
+    end
+end
+
+local function PlaceClass(c, f)
+    local m = FrameMetrics(f)
+    local s = BadgeSize(m)
+    c:SetSize(s, s)
+    c:ClearAllPoints()
+    c:SetPoint("CENTER", f, "TOPLEFT", EDGE + s / 2 - 1, -(EDGE + m.plate / 2))
+end
+
+-- Frames.lua calls this with the levels (roster changes, in combat too)
+function ns.UpdateBlockClass(f)
+    local c = ClassIcon(f)
+    local unit = f.displayedUnit or f.unit
+    local class
+    if unit and UnitExists(unit) then
+        local ok, _, token = pcall(UnitClass, unit)
+        if ok then class = token end
+    end
+    ShowClass(c, class)
 end
 
 -------------------------------------------------------------------------------
@@ -150,7 +204,7 @@ local function StyleName(fs, f, after, m)
     else
         fs:SetPoint("LEFT", f, "TOPLEFT", EDGE + BadgeSize(m) + 1, y)
     end
-    fs:SetPoint("RIGHT", f, "TOPRIGHT", -(EDGE + 2), y)
+    fs:SetPoint("RIGHT", f, "TOPRIGHT", -(EDGE + 2 + LEVEL_W), y)
 end
 
 -------------------------------------------------------------------------------
@@ -169,7 +223,8 @@ local function Skin(f)
     end
     Decorate(f, m)
     PlaceBars(f, f.healthBar, f.powerBar, m)
-    -- the plate: level badge, role icon, name
+    -- the plate: class icon, role icon, name, level
+    PlaceClass(ClassIcon(f), f)
     local role = f.roleIcon
     if role then
         role:ClearAllPoints()
@@ -410,24 +465,17 @@ local function MockBlock(parent, s, w, h)
     ptext:SetFormattedText("%s | %d%%", (AbbreviateNumbers or tostring)(math.floor(pmax * s.power)),
         math.floor(s.power * 100 + 0.5))
 
-    -- level badge, as Frames.lua draws it
+    -- class icon and level, as on the real blocks
+    local c = ClassIcon(f)
+    PlaceClass(c, f)
+    ShowClass(c, s.class)
     local b = CreateFrame("Frame", nil, f)
     b:SetFrameLevel(f:GetFrameLevel() + 8)
-    ns.PlaceBlockBadge(b, f)
-    local rim = b:CreateTexture(nil, "BORDER")
-    rim:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
-    rim:SetAllPoints()
-    rim:SetVertexColor(RIM[1], RIM[2], RIM[3])
-    local dot = b:CreateTexture(nil, "ARTWORK")
-    dot:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
-    dot:SetPoint("TOPLEFT", 1.5, -1.5)
-    dot:SetPoint("BOTTOMRIGHT", -1.5, 1.5)
-    dot:SetVertexColor(0.05, 0.05, 0.05, 0.95)
-    local lvl = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    lvl:SetPoint("CENTER", 0.5, 0)
-    lvl:SetText(s.level)
+    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    ns.PlaceBlockLevel(b, f)
+    b.text:SetText(s.level)
     local dc = GetQuestDifficultyColor and GetQuestDifficultyColor(s.level)
-    if dc then lvl:SetTextColor(dc.r, dc.g, dc.b) end
+    if dc then b.text:SetTextColor(dc.r, dc.g, dc.b) end
 
     -- where your HoTs and the buff reminders go (under the left / right corner)
     if s.hot then
