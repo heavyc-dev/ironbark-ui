@@ -20,7 +20,7 @@
 --  Ironbark:
 --    three 12-wide bars stacked bottom-up and touching (Bar3 -> Bar2 ->
 --    Action Bar 1), gryphons flanking the whole block
---    cast bar centered 375 above the bottom edge, player/target hugging its
+--    cast bar centered 345 above the bottom edge, player/target hugging its
 --    ends (12 gap)
 --    party: Blizzard's classic party frames at 150% in a centered row below
 --    raid: above the chat, groups as rows of 5, class colors + power bars
@@ -32,7 +32,7 @@ local _, ns = ...
 
 -- bump when the layout below changes: players who applied an older one are
 -- offered the new one at login (layout only)
-ns.LAYOUT_VERSION = 4 -- 4: center column anchored from the bottom edge (UI scale slider)
+ns.LAYOUT_VERSION = 5 -- 4: center column anchored from the bottom edge (UI scale slider); 5: cast bar row 30 lower
 
 ns.presets = {
     ironbark = {
@@ -78,7 +78,8 @@ ns.presets = {
         castBarLockToPlayer = false,
         castBarShowTime = true,
         systems = {
-            CastBar           = { anchor = { "CENTER", "UIParent", "BOTTOM", 0, 375 } },
+            -- player and target hang off its ends, so all three move together
+            CastBar           = { anchor = { "CENTER", "UIParent", "BOTTOM", 0, 345 } },
             StatusTrackingBar = { anchor = { "TOP", "UIParent", "TOP", 0, 0 } },
             -- micro menu top-left; the bag bar sits to its right, hidden until
             -- its arrow is clicked
