@@ -110,7 +110,7 @@ local function Update(f)
         if ok and not isSecret(token) then class = token end
     end
     local cc = class and ((C_ClassColor and C_ClassColor.GetClassColor(class)) or RAID_CLASS_COLORS[class])
-    if okD and dead and not isSecret(dead) then
+    if okD and not isSecret(dead) and dead then
         hb:SetStatusBarColor(0.5, 0.5, 0.5)
     elseif cc then
         hb:SetStatusBarColor(cc.r, cc.g, cc.b)
@@ -130,7 +130,7 @@ local function Update(f)
 
     local lt = f.lvl.text
     local okL, lvl = pcall(UnitLevel, unit)
-    if okL and lvl and not isSecret(lvl) then
+    if okL and not isSecret(lvl) and lvl then
         if lvl > 0 then
             lt:SetText(lvl)
             local c = GetQuestDifficultyColor and GetQuestDifficultyColor(lvl)

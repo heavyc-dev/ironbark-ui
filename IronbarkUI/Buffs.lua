@@ -987,7 +987,7 @@ local function UpdateHots()
                     local f = HotIcon(h, n)
                     f.tex:SetTexture(hot.icon)
                     local dur, exp = aura.duration, aura.expirationTime
-                    if dur and exp and not isSecret(dur) and not isSecret(exp) and dur > 0 then
+                    if not isSecret(dur) and not isSecret(exp) and dur and exp and dur > 0 then
                         f.cd:SetCooldown(exp - dur, dur)
                     else
                         f.cd:Clear()
@@ -1043,7 +1043,7 @@ local function OnBuffCast(spell)
     for _, h in pairs(holders) do
         if h.combat then
             local ok, name = pcall(UnitName, h.unit)
-            local same = ok and name and not isSecret(name) and name == target
+            local same = ok and not isSecret(name) and name and name == target
             for _, f in ipairs(h.icons) do
                 local s = f.slot
                 if s and s.buff and (s.buff.names and s.buff.names[spell] or s.cast == spell)
@@ -1086,9 +1086,9 @@ local function ClickLanded(id)
     if not c then return end
     if GetTime() - c.at > CLICK_WINDOW then clicked = nil return end
     -- a spell that can be read and isn't this slot's: something else you cast
-    if id and not isSecret(id) then
+    if not isSecret(id) and id then
         local ok, name = pcall(C_Spell.GetSpellName, id)
-        if ok and name and not isSecret(name) and name ~= c.slot.cast
+        if ok and not isSecret(name) and name and name ~= c.slot.cast
             and not (c.slot.buff.names and c.slot.buff.names[name]) then
             return
         end

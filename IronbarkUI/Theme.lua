@@ -66,15 +66,15 @@ local function CastKind(bar, channel)
     local secret = spellID ~= nil and isSecret(spellID)
     lastCast.spellID = secret and "secret" or tostring(spellID)
     -- crafting is always utility
-    if isTradeSkill and not isSecret(isTradeSkill) then lastCast.kind = "utility" return "utility" end
+    if not isSecret(isTradeSkill) and isTradeSkill then lastCast.kind = "utility" return "utility" end
     local kind
     if spellID and not secret then
         local okH, help = pcall(Helpful, spellID)
         local okX, harm = pcall(Harmful, spellID)
         lastCast.helpful, lastCast.harmful = tostring(okH and help), tostring(okX and harm)
-        if okX and harm and not isSecret(harm) then
+        if okX and not isSecret(harm) and harm then
             kind = "damage"
-        elseif okH and help and not isSecret(help) then
+        elseif okH and not isSecret(help) and help then
             kind = "heal"
         end
         -- a spell that is neither (and not a tradeskill) is utility only if
