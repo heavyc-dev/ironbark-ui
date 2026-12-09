@@ -242,7 +242,7 @@ local function Build()
 
     Header("Looting")
     Checkbox("fastLoot", "Fast auto loot",
-        "Auto loot takes everything at once instead of one item at a time. Follows the game's auto loot setting and its modifier key. The loot window stays up as usual for anything that can't be taken (full bags, bind confirmations).")
+        "Auto loot takes everything at once instead of one item at a time. Follows the game's auto loot setting and its modifier key. The loot window stays out of sight, and appears only for what can't be taken (full bags, bind confirmations, rolls).")
 
     Header("Merchants")
     Checkbox("autoRepair", "Repair automatically",
