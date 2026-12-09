@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
 - Party circles: a shape option for the raid-style party frames (Options >
   Frames > Party frame shape, or /ibui party rings|split|blocks). The class
@@ -22,6 +22,14 @@
   (and the game's own aggro color, round, when threat is hidden); the level
   badge grows with the circle. If the game refuses to turn the rings with
   hidden values in combat, Ironbark says so once and /ibui debug counts it.
+- Click-cast addons can use Ironbark's own unit buttons (circles, target of
+  target, focus, pet).
+- Merchants (Options > Bags, both off by default): repair automatically with
+  your own gold, and sell junk automatically: grey items and anything you
+  marked as junk. Buyback is the undo.
+- Fast auto loot (Options > Bags, off by default): auto loot takes everything
+  at once. The loot window stays out of sight and appears only for what
+  can't be taken (full bags, bind confirmations, rolls).
 
 ## 1.2.1
 
