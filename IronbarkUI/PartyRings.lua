@@ -6,16 +6,19 @@
 --      inside it, both filling clockwise from the top
 --    * split: one ring, health up the left half and power up the right,
 --      both filling from the bottom
---  A bronze rim around the circle takes the threat / dispel colors, as the
---  blocks' outlines do; a gold ring around it marks your target. The level
---  sits in a round badge on the rim's lower left, as on a portrait.
+--  Rings are shaded like Blizzard's bar texture bent round (Media/ring_*,
+--  made by tools/make-ring-textures.py), with bronze lines between them. A
+--  bronze rim takes the threat / dispel colors, as the blocks' outlines do;
+--  a gold ring around it marks your target. The level sits in a round badge
+--  on the rim's lower left, as on a portrait.
 --
 --  How a ring fills: the game hides health and power from addons in combat
---  ("secret" values: no math on them), so the rings are plain status bars,
---  one per quarter (or half) of the circle, masked round. Each bar gets the
---  unit's percent through a curve (UnitHealthPercent / UnitPowerPercent with
---  a curve run by the game), which turns "percent of the whole ring" into
---  "how far this quarter's bar fills" so the edge follows the angle.
+--  ("secret" values: no math on them). So each ring is a whole band texture,
+--  shown one half at a time: a still mask keeps one half of the circle, and
+--  a half-plane mask turns to reveal it, which gives a straight radial edge.
+--  The turn comes from the game: UnitHealthPercent / UnitPowerPercent with a
+--  curve (percent -> angle), and a texture's rotation may be secret. A spark
+--  line turns with the edge, as on a cast bar.
 --
 --  The frame underneath is still Blizzard's: clicks, range fading, auras.
 --  Its own bars and highlights are only made invisible (alpha 0).
@@ -24,13 +27,14 @@ local _, ns = ...
 
 local isSecret = issecretvalue or function() return false end
 
+local MEDIA  = "Interface\\AddOns\\IronbarkUI\\Media\\"
 local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
-local SOLID  = "Interface\\Buttons\\WHITE8X8"
+local CLAMP  = "CLAMPTOBLACKADDITIVE"
 local BRONZE = { 0.62, 0.5, 0.3 }
 local DARK   = { 0.06, 0.05, 0.03 }
-local TRACK  = { 0.16, 0.13, 0.09 }      -- an empty ring: a shade lighter than the gaps
+local TRACK  = { 0.2, 0.16, 0.11 }       -- an empty ring: the band, dimmed
 local TARGET = { 1, 0.82, 0 }
-local STEPS  = 8                          -- curve points per quarter
+local PI, TAU = math.pi, 2 * math.pi
 
 local NAME_H = 12                         -- the name under the circle
 local BASE_D = 56                         -- circle size at party size 100%
@@ -56,108 +60,104 @@ function ns.PartyRingSize()
 end
 
 -------------------------------------------------------------------------------
---  The arcs. Angles in degrees, clockwise from 12 o'clock. Each piece is a
---  status bar over one quarter (or half) of the circle, filling along one
---  axis: `lo` to `hi` is where along that axis its fill starts and ends, in
---  radii from the center (so hi < lo fills right-to-left / top-down).
+--  The arcs. Rotation in radians as the game turns textures (positive =
+--  counter-clockwise). The mask image (ring_half) is opaque on its left half:
+--  turned by 0 it keeps the left, by pi the right.
+--    half: which half of the circle a piece draws in
+--    turn(p): the revealing mask's turn when the whole arc is at p (0-1);
+--      it starts with its opaque side away from `half`
+--    at: the points where turn() bends (a curve is straight between them)
 -------------------------------------------------------------------------------
-local QUARTERS = {
-    { p0 = 0,    p1 = 0.25, at = "TR", axis = "x", lo = 0, hi = 1 },
-    { p0 = 0.25, p1 = 0.5,  at = "BR", axis = "y", lo = 0, hi = -1 },
-    { p0 = 0.5,  p1 = 0.75, at = "BL", axis = "x", lo = 0, hi = -1 },
-    { p0 = 0.75, p1 = 1,    at = "TL", axis = "y", lo = 0, hi = 1 },
+local ARCS = {
+    -- clockwise from 12 o'clock: the right half first, then the left
+    clockwise = {
+        pieces = {
+            { half = "R", turn = function(p) return -TAU * math.min(p, 0.5) end, at = { 0, 0.5, 1 } },
+            { half = "L", turn = function(p) return PI - TAU * math.max(p - 0.5, 0) end, at = { 0, 0.5, 1 } },
+        },
+        spark = function(p) return -TAU * p end,
+    },
+    -- from 6 o'clock up the left side (clockwise)
+    leftUp = {
+        pieces = { { half = "L", turn = function(p) return PI - PI * p end, at = { 0, 1 } } },
+        spark = function(p) return PI - PI * p end,
+    },
+    -- from 6 o'clock up the right side (counter-clockwise)
+    rightUp = {
+        pieces = { { half = "R", turn = function(p) return PI * p end, at = { 0, 1 } } },
+        spark = function(p) return PI + PI * p end,
+    },
 }
-local CLOCKWISE = { from = 0, to = 360, pieces = QUARTERS }
-local LEFT_UP   = { from = 180, to = 360, pieces = { { p0 = 0, p1 = 1, at = "L", axis = "y", lo = -1, hi = 1 } } }
-local RIGHT_UP  = { from = 180, to = 0,   pieces = { { p0 = 0, p1 = 1, at = "R", axis = "y", lo = -1, hi = 1 } } }
 
--- how far a piece fills (0-1) when the whole arc is at p (0-1)
-local function Fill(arc, pc, p)
-    if p <= pc.p0 then return 0 end
-    if p >= pc.p1 then return 1 end
-    local phi = math.rad(arc.from + (arc.to - arc.from) * p)
-    local v = pc.axis == "x" and math.sin(phi) or math.cos(phi)
-    local f = (v - pc.lo) / (pc.hi - pc.lo)
-    return math.max(0, math.min(1, f))
-end
+-- sizes as fractions of the circle's radius: must match the textures
+local RINGS = {
+    rings = { health = "ring_health", power = "ring_power", lines = "ring_lines",
+        healthArc = "clockwise", powerArc = "clockwise", core = 0.47, icon = 0.45 },
+    split = { health = "ring_split", power = "ring_split", lines = "ring_lines_split",
+        healthArc = "leftUp", powerArc = "rightUp", core = 0.59, icon = 0.56 },
+}
 
--- one curve per piece, shared by every frame (nil without the curve API)
-local function CurveFor(arc, pc)
-    if pc.curve ~= nil then return pc.curve or nil end
-    if not (C_CurveUtil and C_CurveUtil.CreateCurve) then
-        pc.curve = false
-        return nil
-    end
+-- a curve through fn at the given points (nil without the curve API)
+local function MakeCurve(fn, at)
+    if not (C_CurveUtil and C_CurveUtil.CreateCurve) then return nil end
     local c = C_CurveUtil.CreateCurve()
     if c.SetType and Enum.LuaCurveType then c:SetType(Enum.LuaCurveType.Linear) end
-    if pc.p0 > 0 then c:AddPoint(0, 0) end
-    for k = 0, STEPS do
-        local p = pc.p0 + (pc.p1 - pc.p0) * k / STEPS
-        c:AddPoint(p, Fill(arc, pc, p))
-    end
-    if pc.p1 < 1 then c:AddPoint(1, 1) end
-    pc.curve = c
+    for _, p in ipairs(at) do c:AddPoint(p, fn(p)) end
     return c
 end
 
+-- the spark shows only while the ring is neither empty nor full
+local function SparkAlpha(p)
+    if p <= 0.005 or p >= 0.995 then return 0 end
+    return 1
+end
+local SPARK_ALPHA_AT = { 0, 0.005, 0.01, 0.99, 0.995, 1 }
+
+-- curves, made once and shared by every frame
+for _, arc in pairs(ARCS) do
+    for _, pc in ipairs(arc.pieces) do pc.curve = MakeCurve(pc.turn, pc.at) end
+    arc.sparkCurve = MakeCurve(arc.spark, { 0, 1 })
+end
+local sparkAlphaCurve = MakeCurve(SparkAlpha, SPARK_ALPHA_AT)
+
 -------------------------------------------------------------------------------
---  Drawing
+--  Drawing: one frame, its textures in layers
 -------------------------------------------------------------------------------
-local function Disc(owner, layer, sub, inset, color, a)
-    local t = owner:CreateTexture(nil, layer, nil, sub)
-    t:SetTexture(CIRCLE)
-    t:SetVertexColor(color[1], color[2], color[3], a or 1)
-    t:SetPoint("TOPLEFT", owner, "TOPLEFT", inset, -inset)
-    t:SetPoint("BOTTOMRIGHT", owner, "BOTTOMRIGHT", -inset, inset)
+local function Tex(r, file, layer, sub, color, a)
+    local t = r:CreateTexture(nil, layer, nil, sub)
+    t:SetTexture(file)
+    t:SetAllPoints(r)
+    if color then t:SetVertexColor(color[1], color[2], color[3], a or 1) end
     return t
 end
 
--- the region a piece covers, inside `inset` from the ring's edge
-local function PlacePiece(bar, ring, at, inset)
-    bar:ClearAllPoints()
-    if at == "TR" then
-        bar:SetPoint("BOTTOMLEFT", ring, "CENTER")
-        bar:SetPoint("TOPRIGHT", ring, "TOPRIGHT", -inset, -inset)
-    elseif at == "BR" then
-        bar:SetPoint("TOPLEFT", ring, "CENTER")
-        bar:SetPoint("BOTTOMRIGHT", ring, "BOTTOMRIGHT", -inset, inset)
-    elseif at == "BL" then
-        bar:SetPoint("TOPRIGHT", ring, "CENTER")
-        bar:SetPoint("BOTTOMLEFT", ring, "BOTTOMLEFT", inset, inset)
-    elseif at == "TL" then
-        bar:SetPoint("BOTTOMRIGHT", ring, "CENTER")
-        bar:SetPoint("TOPLEFT", ring, "TOPLEFT", inset, -inset)
-    elseif at == "L" then -- a hair short of the middle: a seam between the halves
-        bar:SetPoint("TOPLEFT", ring, "TOPLEFT", inset, -inset)
-        bar:SetPoint("BOTTOMRIGHT", ring, "BOTTOM", -1, inset)
-    else -- "R"
-        bar:SetPoint("TOPRIGHT", ring, "TOPRIGHT", -inset, -inset)
-        bar:SetPoint("BOTTOMLEFT", ring, "BOTTOM", 1, inset)
-    end
+local function Mask(r, file)
+    local m = r:CreateMaskTexture()
+    m:SetTexture(file, CLAMP, CLAMP)
+    m:SetAllPoints(r)
+    return m
 end
 
-local function Arc(ring, arc, level, inset)
-    local bars = {}
+-- one ring's fill: a band per piece behind two masks, and its spark
+local function Fill(r, file, arcKey)
+    local arc = ARCS[arcKey]
+    local fill = { arc = arc, pieces = {} }
     for _, pc in ipairs(arc.pieces) do
-        local b = CreateFrame("StatusBar", nil, ring)
-        b:SetFrameLevel(level)
-        b:EnableMouse(false)
-        b:SetStatusBarTexture(SOLID)
-        b:SetMinMaxValues(0, 1)
-        b:SetValue(0)
-        b:SetOrientation(pc.axis == "x" and "HORIZONTAL" or "VERTICAL")
-        b:SetReverseFill(pc.hi < pc.lo)
-        PlacePiece(b, ring, pc.at, inset)
-        -- round: the fill shows only inside the circle
-        local mask = b:CreateMaskTexture()
-        mask:SetTexture(CIRCLE, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-        mask:SetPoint("TOPLEFT", ring, "TOPLEFT", inset, -inset)
-        mask:SetPoint("BOTTOMRIGHT", ring, "BOTTOMRIGHT", -inset, inset)
-        b:GetStatusBarTexture():AddMaskTexture(mask)
-        b.arc, b.piece, b.curve = arc, pc, CurveFor(arc, pc)
-        bars[#bars + 1] = b
+        local t = Tex(r, MEDIA .. file, "ARTWORK", 0)
+        local keep = Mask(r, MEDIA .. "ring_half")
+        keep:SetRotation(pc.half == "L" and 0 or PI)
+        local turn = Mask(r, MEDIA .. "ring_half")
+        turn:SetRotation(pc.turn(0))
+        t:AddMaskTexture(keep)
+        t:AddMaskTexture(turn)
+        fill.pieces[#fill.pieces + 1] = { tex = t, mask = turn, pc = pc }
     end
-    return bars
+    local s = Tex(r, MEDIA .. "ring_spark", "ARTWORK", 2)
+    s:SetBlendMode("ADD")
+    s:AddMaskTexture(Mask(r, MEDIA .. file)) -- only across the band
+    s:SetAlpha(0)
+    fill.spark = s
+    return fill
 end
 
 local Ring = {}
@@ -169,34 +169,39 @@ end
 
 function Ring:SetTargeted(on) self.target:SetShown(on and true or false) end
 
-function Ring:SetHealthColor(r, g, b)
-    for _, bar in ipairs(self.health) do bar:SetStatusBarColor(r, g, b) end
+local function Tint(fill, r, g, b)
+    for _, piece in ipairs(fill.pieces) do piece.tex:SetVertexColor(r, g, b) end
+    -- the spark: the bar's color, lightened toward white
+    fill.spark:SetVertexColor(0.6 + 0.4 * r, 0.6 + 0.4 * g, 0.6 + 0.4 * b)
 end
-
-function Ring:SetPowerColor(r, g, b)
-    for _, bar in ipairs(self.power) do bar:SetStatusBarColor(r, g, b) end
-end
+function Ring:SetHealthColor(r, g, b) Tint(self.health, r, g, b) end
+function Ring:SetPowerColor(r, g, b) Tint(self.power, r, g, b) end
 
 -- whole-arc fractions (0-1), for the demo: plain numbers, no unit
-local function SetFractions(bars, p)
-    for _, bar in ipairs(bars) do bar:SetValue(Fill(bar.arc, bar.piece, p)) end
+local function SetFraction(fill, p)
+    for _, piece in ipairs(fill.pieces) do piece.mask:SetRotation(piece.pc.turn(p)) end
+    fill.spark:SetRotation(fill.arc.spark(p))
+    fill.spark:SetAlpha(SparkAlpha(p) * 0.8)
 end
-function Ring:SetHealthFraction(p) SetFractions(self.health, p) end
-function Ring:SetPowerFraction(p) SetFractions(self.power, p) end
+function Ring:SetHealthFraction(p) SetFraction(self.health, p) end
+function Ring:SetPowerFraction(p) SetFraction(self.power, p) end
 
--- a unit's percent into each bar; read(curve) gives the game's percent
--- through that curve (secret in combat, which a status bar accepts), or nil
-local function Feed(bars, read)
-    for _, bar in ipairs(bars) do
-        if bar.curve then
-            local v = read(bar.curve)
-            if v ~= nil then bar:SetValue(v) end
-        else
-            -- no curve API: only when the plain percent is readable
-            local v = read(nil)
-            if v ~= nil and not isSecret(v) then bar:SetValue(Fill(bar.arc, bar.piece, v)) end
-        end
+-- a unit's percent into a fill. read(curve): the game's percent through
+-- that curve (secret in combat; rotation and alpha accept it), or nil
+local function Feed(fill, read)
+    if not sparkAlphaCurve then
+        -- no curve API: only when the plain percent is readable
+        local p = read(nil)
+        if p ~= nil and not isSecret(p) then SetFraction(fill, p) end
+        return
     end
+    for _, piece in ipairs(fill.pieces) do
+        local v = read(piece.pc.curve)
+        if v ~= nil then piece.mask:SetRotation(v) end
+    end
+    local turn, alpha = read(fill.arc.sparkCurve), read(sparkAlphaCurve)
+    if turn ~= nil then fill.spark:SetRotation(turn) end
+    if alpha ~= nil then fill.spark:SetAlpha(alpha) end
 end
 
 function Ring:ShowUnit(unit)
@@ -230,52 +235,33 @@ function Ring:ShowUnit(unit)
 end
 
 -- the ring for a circle of diameter d; shape "rings" or "split".
--- ring.core: the spot in the middle (for the class icon), ring.icon its size
+-- ring.icon: the class icon's size; ring.top: its frame level
 function ns.CreatePartyRing(parent, d, shape)
+    local spec = RINGS[shape] or RINGS.rings
     local r = CreateFrame("Frame", nil, parent)
     Mixin(r, Ring)
     r:SetSize(d, d)
     r:EnableMouse(false)
-    local base = parent:GetFrameLevel() + 2
-    r:SetFrameLevel(base)
-
-    local rim = 2
-    local hw = math.max(4, math.floor(d * (shape == "split" and 0.15 or 0.13) + 0.5)) -- health ring width
-    local gap = 1.5
-    local pw = math.max(3, math.floor(d * 0.07 + 0.5)) -- power ring width (rings)
+    r:SetFrameLevel(parent:GetFrameLevel() + 2)
 
     -- your target: a gold ring just outside the rim
-    r.target = Disc(r, "BACKGROUND", -2, -2, TARGET, 0.9)
+    r.target = Tex(r, CIRCLE, "BACKGROUND", -2, TARGET, 0.9)
+    r.target:ClearAllPoints()
+    r.target:SetPoint("TOPLEFT", -2, 2)
+    r.target:SetPoint("BOTTOMRIGHT", 2, -2)
     r.target:Hide()
-    r.rim = Disc(r, "BACKGROUND", 0, 0, BRONZE)
-    Disc(r, "BORDER", 0, rim, TRACK)
+    -- dark behind it all, so nothing shows through the seams
+    Tex(r, CIRCLE, "BACKGROUND", 0, DARK)
+    r.rim = Tex(r, MEDIA .. "ring_rim", "BORDER", 0, BRONZE)
+    -- empty rings: the same bands, dimmed
+    Tex(r, MEDIA .. spec.health, "BORDER", 1, TRACK)
+    if spec.power ~= spec.health then Tex(r, MEDIA .. spec.power, "BORDER", 1, TRACK) end
+    r.health = Fill(r, spec.health, spec.healthArc)
+    r.power = Fill(r, spec.power, spec.powerArc)
+    Tex(r, MEDIA .. spec.lines, "OVERLAY", 0, BRONZE)
 
-    local inner -- inset of the middle spot
-    if shape == "split" then
-        r.health = Arc(r, LEFT_UP, base + 1, rim)
-        r.power = Arc(r, RIGHT_UP, base + 1, rim)
-        -- the seam between the halves, top and bottom: the track shows
-        -- through the 2px gap the pieces leave in the middle
-        inner = rim + hw
-    else
-        r.health = Arc(r, CLOCKWISE, base + 1, rim)
-        local mid = CreateFrame("Frame", nil, r)
-        mid:SetAllPoints()
-        mid:SetFrameLevel(base + 2)
-        Disc(mid, "BACKGROUND", 0, rim + hw, DARK)
-        Disc(mid, "BORDER", 0, rim + hw + gap, TRACK)
-        r.power = Arc(r, CLOCKWISE, base + 3, rim + hw + gap)
-        inner = rim + hw + gap + pw
-    end
-
-    -- the middle: dark, the class icon on it
-    local core = CreateFrame("Frame", nil, r)
-    core:SetAllPoints()
-    core:SetFrameLevel(base + 4)
-    Disc(core, "BACKGROUND", 0, inner, DARK)
-    r.core = core
-    r.icon = d - 2 * (inner + gap)
-    r.top = base + 4
+    r.icon = d * spec.icon
+    r.top = r:GetFrameLevel()
     return r
 end
 

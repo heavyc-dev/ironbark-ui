@@ -8,7 +8,9 @@
   (health outside, power inside, clockwise from the top) or one ring split
   in halves (health left, power right, from the bottom). The level badge sits
   on the rim's lower left, as on a portrait; the rim takes threat and dispel
-  colors, and a gold ring marks your target. The rings update in combat.
+  colors, and a gold ring marks your target. Rings are shaded like the
+  game's bar texture, fill with a radial edge and a spark, and update in
+  combat.
 
 ## 1.2.1
 
