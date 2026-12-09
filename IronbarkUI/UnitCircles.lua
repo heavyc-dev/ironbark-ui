@@ -161,16 +161,30 @@ end
 -------------------------------------------------------------------------------
 --  The frames
 -------------------------------------------------------------------------------
+-- where the portrait's top middle is, from Blizzard's frame's top left, in
+-- f's units: a protected frame (ours) may not anchor to a texture, only to
+-- a frame, so it anchors to Blizzard's frame at the portrait's offset
+local function PortraitOffset(f, blizz, portrait)
+    if not (blizz and portrait) then return nil end
+    local pl, pt, pw = portrait:GetLeft(), portrait:GetTop(), portrait:GetWidth()
+    local bl, bt = blizz:GetLeft(), blizz:GetTop()
+    if not (pl and pt and pw and bl and bt) then return nil end
+    local ps, bs, es = portrait:GetEffectiveScale(), blizz:GetEffectiveScale(), f:GetEffectiveScale()
+    return ((pl + pw / 2) * ps - bl * bs) / es, (pt * ps - bt * bs) / es
+end
+
 -- sized and placed on the portrait's spot (out of combat)
 local function Layout(f, spec)
-    local portrait = spec.portrait()
+    local portrait, blizz = spec.portrait(), spec.blizz()
     local d = math.floor(UISize(portrait) / 2 + 0.5) * 2
     local w = d + 40 -- names run wider than the circle
     f:SetSize(w, d + 2 + NAME_H)
     f:ClearAllPoints()
-    if portrait then
-        f:SetPoint("TOP", portrait, "TOP", 0, 0)
+    local x, y = PortraitOffset(f, blizz, portrait)
+    if x then
+        f:SetPoint("TOP", blizz, "TOPLEFT", x, y)
     else
+        -- not laid out yet (no target so far): placed again on the next change
         f:SetPoint("CENTER", UIParent, "CENTER", spec.badge * 200, -150)
     end
     if not f.ring or f.ring.__d ~= d or f.ring.__shape ~= Shape() then
@@ -313,8 +327,10 @@ ns.OnLogin(function()
             ForUnit(unit, function(f) pcall(Update, f, "portrait") end)
             return
         end
-        if event == "PLAYER_TARGET_CHANGED" and frames.target and not InCombatLockdown() then
-            Layout(frames.target, SPECS.target) -- the target frame's scale may have changed
+        if event == "PLAYER_TARGET_CHANGED" and frames.target then
+            -- the target frame's scale (or, for the first target, its place)
+            -- may have changed; in combat ours can't move until it ends
+            ns.RunOutOfCombat("circle:target", function() Layout(frames.target, SPECS.target) end)
         end
         if event == "UNIT_THREAT_LIST_UPDATE" or not (event:find("^UNIT_") and unit) then
             -- target changed, markers, combat state: everything on both
