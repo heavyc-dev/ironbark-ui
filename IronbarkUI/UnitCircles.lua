@@ -283,11 +283,13 @@ local function Enable(key)
             if key == "target" then UnregisterUnitWatch(f) end
             f:Hide()
             Quiet(spec, false)
+            ns.OfferClickCast(f, false)
         end
         return
     end
     f = f or Build(spec)
     frames[key] = f
+    ns.OfferClickCast(f, true)
     Layout(f, spec)
     if key == "target" then RegisterUnitWatch(f) else f:Show() end
     Quiet(spec, true)

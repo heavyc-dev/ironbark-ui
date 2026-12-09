@@ -192,6 +192,17 @@ end
 --  Combat queue: protected work (Edit Mode writes, frame anchors) waits for
 --  PLAYER_REGEN_ENABLED. Keyed so repeated requests collapse into one.
 -------------------------------------------------------------------------------
+-------------------------------------------------------------------------------
+--  Click casting on our own unit buttons (circles, target of target, focus,
+--  pet): offered through ClickCastFrames, the table click-cast addons
+--  (Clique, Better Click Bindings / ClickLegend) read; nil takes one back.
+--  Blizzard's own click bindings already work on them (SecureUnitButton).
+-------------------------------------------------------------------------------
+function ns.OfferClickCast(frame, on)
+    ClickCastFrames = ClickCastFrames or {}
+    ClickCastFrames[frame] = on and true or nil
+end
+
 local queued, queueOrder = {}, {}
 function ns.RunOutOfCombat(key, fn)
     if not InCombatLockdown() then

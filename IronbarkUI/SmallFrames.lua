@@ -249,12 +249,14 @@ local function Enable(key)
         if f then
             UnregisterUnitWatch(f)
             f:Hide()
+            ns.OfferClickCast(f, false)
         end
         spec.quiet(false)
         return
     end
     f = f or Build(spec)
     frames[key] = f
+    ns.OfferClickCast(f, true)
     spec.place(f)
     RegisterUnitWatch(f)
     spec.quiet(true)
