@@ -240,6 +240,12 @@ local function Build()
     Checkbox("bankWindow", "Ironbark bank window",
         "The bank as one window like the bags: search, Sections view, pins and the category sort. Its Bank bags button shows the game's own bank window for buying slots and swapping bank bags. Needs \"One bag window\". Takes effect the next time you open the bank.")
 
+    Header("Merchants")
+    Checkbox("autoRepair", "Repair automatically",
+        "Repairs all your gear with your own gold as soon as you open a merchant who can repair, and says what it cost.")
+    Checkbox("autoSellJunk", "Sell junk automatically",
+        "Sells grey items, and anything you marked as junk (Alt-right-click in the bag window), as soon as you open a merchant. The merchant's buyback tab is the undo.")
+
     Page("Chat & quests")
     Header("Chat")
     local chat = Settings.RegisterAddOnSetting(cat, "IRONBARKUI_chatPolish", "chatPolish",

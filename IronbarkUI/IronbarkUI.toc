@@ -17,6 +17,7 @@ UnitCircles.lua
 ActionBars.lua
 ManaRegen.lua
 Bags.lua
+Merchant.lua
 Theme.lua
 Buffs.lua
 Probe.lua
