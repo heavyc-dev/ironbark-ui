@@ -11,6 +11,17 @@
   colors, and a gold ring marks your target. Rings are shaded like the
   game's bar texture, fill with a radial edge and a spark, and update in
   combat.
+- Your frame and the target frame as circles (two options, Options >
+  Frames): the portrait in a ring of health and power on the portrait's
+  spot, name under it, level on the rim, the target's raid marker on top.
+  Blizzard's art and bars are hidden; class resources, target auras and
+  cast bars stay.
+- Circles: "Dead" / "Ghost" / "Offline" across a greyed icon; the health
+  percent in the middle with always-show numbers, in combat or on
+  mouseover; a glow outside the rim when it takes a threat or dispel color
+  (and the game's own aggro color, round, when threat is hidden); the level
+  badge grows with the circle. If the game refuses to turn the rings with
+  hidden values in combat, Ironbark says so once and /ibui debug counts it.
 
 ## 1.2.1
 

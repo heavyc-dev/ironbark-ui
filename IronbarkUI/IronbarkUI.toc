@@ -13,6 +13,7 @@ Frames.lua
 PartyRings.lua
 PartyBlocks.lua
 SmallFrames.lua
+UnitCircles.lua
 ActionBars.lua
 ManaRegen.lua
 Bags.lua

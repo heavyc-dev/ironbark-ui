@@ -126,6 +126,12 @@ local function Build()
         "One line of value | percent instead of the game's own wording.", ns.RefreshFrames)
     Checkbox("alwaysText", "Always show health / mana numbers",
         "On your own, target and party frames. Off: only on mouseover and in combat.", ns.RefreshFrames)
+    Checkbox("selfCircle", "Your frame as a circle",
+        "Your portrait in a ring of health and power, on the portrait's spot, with your name under it and the level on the rim (the party circles' look; their shape if that is the split ring). Blizzard's frame art and bars are hidden; your class resource bar stays. Click: target yourself.",
+        function() if ns.RefreshSelfCircle then ns.RefreshSelfCircle() end end)
+    Checkbox("targetCircle", "Target frame as a circle",
+        "The target's portrait in a ring of health and power, on the portrait's spot, name under it, level on the rim and its raid marker on top. The rim shows your threat on it. Its buffs, debuffs and cast bar stay where they are.",
+        function() if ns.RefreshTargetCircle then ns.RefreshTargetCircle() end end)
     Checkbox("castBarAlways", "Always show cast bar",
         "Keep an empty cast bar frame on screen between casts.",
         function() if ns.UpdateCastGhost then ns.UpdateCastGhost() end end)

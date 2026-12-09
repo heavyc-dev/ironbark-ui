@@ -372,6 +372,12 @@ local function DispelOf(unit)
     end
 end
 
+-- for the self / target circles (UnitCircles.lua)
+function ns.DispelColor(unit)
+    local ok, c = pcall(DispelOf, unit)
+    return ok and c or nil
+end
+
 -- the outline: dispel color, else threat, else bronze
 local function UpdateThreat(f)
     if not ((f.__ibuiDeco or f.__ibuiRing) and StyleOf(f)) then return end
@@ -383,15 +389,37 @@ local function UpdateThreat(f)
     local st = ThreatOf(unit)
     local okD, dc = pcall(DispelOf, unit)
     dc = okD and dc or nil
-    if st == nil then
+    if st == nil and f.__ibuiRing then
+        -- hidden, on a circle: Blizzard's square aggro glow would clash, so
+        -- the rim takes its color while the game shows it (it may still read
+        -- threat); nothing when that is hidden too
+        ns.threatHidden = (ns.threatHidden or 0) + 1
+        local ah = f.aggroHighlight
+        if ah then ah:SetAlpha(0) end
+        if dc then
+            SetEdgeColor(f, dc[1], dc[2], dc[3])
+            return
+        end
+        local okS, shown = pcall(ah and ah.IsShown or function() return false end, ah)
+        if okS and not isSecret(shown) and shown then
+            local r, g, b = ah:GetVertexColor()
+            if r and not isSecret(r) then
+                SetEdgeColor(f, r, g, b)
+                return
+            end
+        end
+        SetEdgeColor(f)
+        return
+    elseif st == nil then
         -- hidden: Blizzard's own aggro glow (it may still read it) says it
         ns.threatHidden = (ns.threatHidden or 0) + 1
         if f.aggroHighlight then f.aggroHighlight:SetAlpha(1) end
         st = 0
     else
         ns.threatRead = (ns.threatRead or 0) + 1
-        -- the outline says it, unless a dispel color has it: then Blizzard's glow
-        if f.aggroHighlight then f.aggroHighlight:SetAlpha((dc and st > 0) and 1 or 0) end
+        -- the outline says it, unless a dispel color has it: then Blizzard's
+        -- glow (never on a circle: square)
+        if f.aggroHighlight then f.aggroHighlight:SetAlpha((dc and st > 0 and not f.__ibuiRing) and 1 or 0) end
     end
     if dc then
         SetEdgeColor(f, dc[1], dc[2], dc[3])
@@ -465,9 +493,15 @@ local RING_HIDE = { "healthBar", "powerBar", "statusText", "selectionHighlight",
 
 -- the level badge (Frames.lua makes it): on the rim at the lower left, where
 -- a portrait has its level
+-- the level badge grows with the circle: 18 at portrait size (60)
+function ns.RingBadgeSize(r)
+    return math.max(14, math.floor(r:GetWidth() * 0.3 + 0.5))
+end
+
 function ns.PlaceRingLevel(b, f)
     local r = f.__ibuiRing
     b:ClearAllPoints()
+    if r and b.SetBadgeSize then b:SetBadgeSize(ns.RingBadgeSize(r)) end
     if not r then
         b:SetPoint("CENTER", f, "TOPLEFT", 10, -10)
         return
@@ -512,6 +546,7 @@ local function RingParts(f, shape)
     c:SetSize(r.icon, r.icon)
     c:ClearAllPoints()
     c:SetPoint("CENTER", r, "CENTER", 0, 0)
+    r:SetCenter(c.tex)
     PlaceFoot(f, d)
     return r
 end
@@ -786,6 +821,8 @@ local SAMPLES = {
     { class = "MAGE",    level = 59, health = 0.54, power = 0.90, missing = true, threat = 1 },
     { class = "ROGUE",   level = 58, health = 0.23, power = 1.00, dispel = "Poison" },
 }
+-- circles: the last one dead, to show that state
+local RING_DEAD = { class = "ROGUE", level = 58, health = 0, power = 0, dead = true }
 local RAID_CLASSES = { "WARRIOR", "PRIEST", "MAGE", "ROGUE", "DRUID", "PALADIN", "HUNTER", "WARLOCK",
     "SHAMAN", "WARRIOR" }
 
@@ -870,11 +907,24 @@ local function MockRingBlock(parent, s, w, h)
     PaintThreat(f, s.threat or 0)
     if s.dispel and DISPEL[s.dispel] then SetEdgeColor(f, unpack(DISPEL[s.dispel])) end
     ShowClass(ClassIcon(f), s.class)
+    r:SetTextShown(true)
+    r:ShowState(nil)
+    if s.dead then
+        r:SetCenter(ClassIcon(f).tex)
+        r.center:SetDesaturated(true)
+        r.center:SetAlpha(0.55)
+        r.text:SetText(DEAD or "Dead")
+        r.text:SetTextColor(0.75, 0.75, 0.75)
+        r.text:Show()
+    else
+        r.text:SetFormattedText("%d%%", s.health * 100 + 0.5)
+        r.text:Show()
+    end
     local name = f:CreateFontString(nil, "OVERLAY")
     RingName(name, f, r)
     name:SetText(s.name or ClassName(s.class))
     if ns.LevelCircle then
-        local b = ns.LevelCircle(f)
+        local b = ns.LevelCircle(f, ns.RingBadgeSize(r))
         ns.PlaceRingLevel(b, f)
         b.text:SetText(s.level)
         local dc = GetQuestDifficultyColor and GetQuestDifficultyColor(s.level)
@@ -928,6 +978,7 @@ local function BuildPartyDemo(p, w, h)
     for _, s in ipairs(SAMPLES) do list[#list + 1] = s end
     local row = CreateFrame("Frame", nil, p)
     local mock = ns.PartyShape() ~= "blocks" and MockRingBlock or MockPartyBlock
+    if mock == MockRingBlock then list[#list] = RING_DEAD end
     for i, s in ipairs(list) do
         local ok, block = pcall(mock, row, s, w, h)
         if ok and block then block:SetPoint("TOPLEFT", row, "TOPLEFT", (i - 1) * w, 0) end

@@ -177,9 +177,13 @@ end
 
 local Ring = {}
 
+-- the rim: bronze, or a threat / dispel color with a soft glow outside it
+-- (a 2px rim alone is easy to miss mid-fight)
 function Ring:SetRimColor(r, g, b)
     local c = r and { r, g, b } or BRONZE
     self.rim:SetVertexColor(c[1], c[2], c[3])
+    if r then self.glow:SetVertexColor(r, g, b, 0.55) end
+    self.glow:SetShown(r ~= nil)
 end
 
 function Ring:SetTargeted(on) self.target:SetShown(on and true or false) end
@@ -201,6 +205,19 @@ end
 function Ring:SetHealthFraction(p) SetFraction(self.health, p) end
 function Ring:SetPowerFraction(p) SetFraction(self.power, p) end
 
+-- The game refusing a hidden value for a turn (the docs allow it for
+-- textures; masks are assumed to follow): counted for /ibui debug and said
+-- once, so a combat test shows it straight away.
+local refused = 0
+local function Turn(region, v)
+    if pcall(region.SetRotation, region, v) then return end
+    refused = refused + 1
+    if refused == 1 then
+        ns.Print("Circles: the game won't turn the rings with hidden values here, so they stand still in combat. /ibui debug has the count.")
+    end
+end
+function ns.RingStats() return ("rings: refused=%d"):format(refused) end
+
 -- a unit's percent into a fill. read(curve): the game's percent through
 -- that curve (secret in combat; rotation and alpha accept it), or nil
 local function Feed(fill, read)
@@ -212,17 +229,59 @@ local function Feed(fill, read)
     end
     for _, piece in ipairs(fill.pieces) do
         local v = read(piece.pc.curve)
-        if v ~= nil then piece.mask:SetRotation(v) end
+        if v ~= nil then Turn(piece.mask, v) end
     end
     local turn, alpha = read(fill.arc.sparkCurve), read(sparkAlphaCurve)
-    if turn ~= nil then fill.spark:SetRotation(turn) end
-    if alpha ~= nil then fill.spark:SetAlpha(alpha) end
+    if turn ~= nil then Turn(fill.spark, turn) end
+    if alpha ~= nil then pcall(fill.spark.SetAlpha, fill.spark, alpha) end
+end
+
+-------------------------------------------------------------------------------
+--  The middle: the class icon or portrait (SetCenter), greyed with "Dead",
+--  "Ghost" or "Offline" across it; otherwise the health percent while text
+--  is wanted (SetTextShown: always-show option, combat, mouseover)
+-------------------------------------------------------------------------------
+function Ring:SetCenter(tex) self.center = tex end
+function Ring:SetTextShown(on) self.textOn = on and true or false end
+
+local SCALE100 = CurveConstants and CurveConstants.ScaleTo100
+
+-- "Dead" / "Ghost" / "Offline", or nil (anything hidden counts as fine)
+local function StateOf(unit)
+    local ok, v = pcall(UnitIsConnected, unit)
+    if ok and v == false then return PLAYER_OFFLINE or "Offline" end
+    ok, v = pcall(UnitIsGhost, unit)
+    if ok and not isSecret(v) and v then return "Ghost" end
+    ok, v = pcall(UnitIsDead, unit)
+    if ok and not isSecret(v) and v then return DEAD or "Dead" end
+end
+
+function Ring:ShowState(unit)
+    local state = unit and UnitExists(unit) and StateOf(unit)
+    if self.center and self.center.SetDesaturated then self.center:SetDesaturated(state and true or false) end
+    if self.center then self.center:SetAlpha(state and 0.55 or 1) end
+    local fs = self.text
+    if state then
+        fs:SetText(state)
+        fs:SetTextColor(0.75, 0.75, 0.75)
+        fs:Show()
+    elseif self.textOn and unit and UnitExists(unit) and UnitHealthPercent and SCALE100 then
+        fs:SetTextColor(1, 1, 1)
+        if pcall(fs.SetFormattedText, fs, "%d%%", UnitHealthPercent(unit, true, SCALE100)) then
+            fs:Show()
+        else
+            fs:Hide()
+        end
+    else
+        fs:Hide()
+    end
 end
 
 function Ring:ShowUnit(unit)
     if not (unit and UnitExists(unit)) then
         self:SetHealthFraction(0)
         self:SetPowerFraction(0)
+        self:ShowState(nil)
         return
     end
     Feed(self.health, function(curve)
@@ -247,6 +306,7 @@ function Ring:ShowUnit(unit)
         if isSecret(cur) or isSecret(max) or max <= 0 then return nil end
         return cur / max
     end)
+    self:ShowState(unit)
 end
 
 -- the ring for a circle of diameter d; shape "rings" or "split".
@@ -265,6 +325,12 @@ function ns.CreatePartyRing(parent, d, shape)
     r.target:SetPoint("TOPLEFT", -2, 2)
     r.target:SetPoint("BOTTOMRIGHT", 2, -2)
     r.target:Hide()
+    -- threat / dispel: a glow just outside the rim (behind the target ring)
+    r.glow = Tex(r, CIRCLE, "BACKGROUND", -3)
+    r.glow:ClearAllPoints()
+    r.glow:SetPoint("TOPLEFT", -3, 3)
+    r.glow:SetPoint("BOTTOMRIGHT", 3, -3)
+    r.glow:Hide()
     -- dark behind it all, so nothing shows through the seams
     Tex(r, CIRCLE, "BACKGROUND", 0, DARK)
     r.rim = Tex(r, MEDIA .. "ring_rim", "BORDER", 0, BRONZE)
@@ -277,6 +343,15 @@ function ns.CreatePartyRing(parent, d, shape)
 
     r.icon = d * spec.icon
     r.top = r:GetFrameLevel()
+    -- the middle's text, over the icon (r.top + 1) and under the level badge
+    local tf = CreateFrame("Frame", nil, r)
+    tf:SetAllPoints()
+    tf:SetFrameLevel(r.top + 2)
+    r.text = tf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local font = r.text:GetFont()
+    if font then r.text:SetFont(font, math.max(8, math.floor(d * 0.16 + 0.5)), "OUTLINE") end
+    r.text:SetPoint("CENTER", r, "CENTER", 0, 0)
+    r.text:Hide()
     return r
 end
 
@@ -288,10 +363,22 @@ local function Members()
     return ns.PartyBlockMembers and ns.PartyBlockMembers() or {}
 end
 
+-- the health percent in the middle: with "always show numbers", in combat,
+-- or on mouseover (as the bars' numbers elsewhere)
+function ns.RingTextWanted(f)
+    return ns.db.alwaysText or InCombatLockdown() or (f and f:IsMouseOver()) or false
+end
+
 function ns.UpdatePartyRing(f)
     local r = f and f.__ibuiRing
     if not r then return end
     local unit = f.displayedUnit or f.unit
+    if not f.__ibuiRingHover and f.HookScript then
+        f.__ibuiRingHover = true
+        f:HookScript("OnEnter", function(self) pcall(ns.UpdatePartyRing, self) end)
+        f:HookScript("OnLeave", function(self) pcall(ns.UpdatePartyRing, self) end)
+    end
+    r:SetTextShown(ns.RingTextWanted(f))
     r:ShowUnit(unit)
 end
 
@@ -316,7 +403,8 @@ ns.OnLogin(function()
     if not ns.PartyRingsOn() or ns.NativeFramesLoaded() then return end
     for _, e in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT",
         "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER", "UNIT_CONNECTION", "UNIT_HEAL_PREDICTION",
-        "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD" }) do
+        "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
+        "UNIT_FLAGS" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
     -- colors and the target ring follow Blizzard's own frame: its health
