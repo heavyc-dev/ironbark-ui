@@ -191,7 +191,7 @@ local function Build()
             return c:GetData()
         end
         Settings.CreateDropdown(cat, setting, Options,
-            "How the raid-style party frames are drawn. Circles: the level sits on the rim at the lower left, as on a portrait; the name and role go under the circle; the rim takes the threat and dispel colors, and a gold ring marks your target. Switching saves your Edit Mode layout and reloads.")
+            "How the raid-style party frames are drawn. Circles are as big as your own portrait (times the party size slider); the level sits on the rim at the lower left, as on a portrait; the name and role go under the circle; the rim takes the threat and dispel colors, and a gold ring marks your target. Switching saves your Edit Mode layout and reloads.")
     end
     PartyShapeDropdown()
     PartySizeSlider()

@@ -239,7 +239,8 @@ local function Holder(member)
         h:SetPoint("TOPRIGHT", below, "BOTTOMRIGHT", 0, -3)
     elseif ns.IsPartyBlock and ns.IsPartyBlock(member) then
         -- party block: under its bottom-right corner, as on the classic frames
-        h:SetPoint("TOPRIGHT", member, "BOTTOMRIGHT", 0, -3)
+        -- (circles: under the name)
+        h:SetPoint("TOPRIGHT", ns.PartyFoot and ns.PartyFoot(member) or member, "BOTTOMRIGHT", 0, -3)
     elseif IsRaidBlock(member) and member.healthBar then
         -- raid frame in our look: inside the health bar's bottom-right corner
         h:SetPoint("BOTTOMRIGHT", member.healthBar, "BOTTOMRIGHT", -1, 1)
@@ -790,7 +791,7 @@ local function HotHolder(m)
         h.raid = true -- inside the top-right corner, growing left
         h:SetPoint("TOPRIGHT", m.healthBar, "TOPRIGHT", -1, -1)
     else
-        h:SetPoint("TOPLEFT", m.manabar or m, "BOTTOMLEFT", 0, -3)
+        h:SetPoint("TOPLEFT", m.manabar or (ns.PartyFoot and ns.PartyFoot(m)) or m, "BOTTOMLEFT", 0, -3)
     end
     h:SetSize(ICON, ICON)
     h:SetFrameLevel(m:GetFrameLevel() + 10)
@@ -932,7 +933,7 @@ local function PlaceEngineHots()
         if not e then return end
         -- under the frame's left side; raid frames: inside the health bar's
         -- top-right corner
-        local anchor = (e.raid and m.healthBar) or m.manabar or m
+        local anchor = (e.raid and m.healthBar) or m.manabar or (ns.PartyFoot and ns.PartyFoot(m)) or m
         local x, y
         if e.raid then
             x, y = anchor:GetRight(), anchor:GetTop()

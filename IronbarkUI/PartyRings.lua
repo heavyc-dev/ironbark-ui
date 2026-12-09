@@ -37,9 +37,8 @@ local TARGET = { 1, 0.82, 0 }
 local PI, TAU = math.pi, 2 * math.pi
 
 local NAME_H = 12                         -- the name under the circle
-local BASE_D = 56                         -- circle size at party size 100%
 -- Edit Mode limits for raid-style party frames (as in PartyBlocks.lua)
-local MIN_W, MAX_H = 72, 72
+local MIN_W, MAX_W, MIN_H, MAX_H = 72, 144, 36, 72
 
 function ns.PartyShape()
     local s = ns.db and ns.db.partyShape
@@ -51,13 +50,29 @@ function ns.PartyRingsOn()
     return ns.db.partyBlocks and ns.PartyShape() ~= "blocks"
 end
 
--- the party frame size for circles: the circle, the name under it
+-- your own portrait's size in UI units (60 at player frame size 100%), so
+-- the circles match it at any UI scale or player frame size
+local function PortraitSize()
+    local p = PlayerFrame
+    local tex = p and ((p.PlayerFrameContainer and p.PlayerFrameContainer.PlayerPortrait) or p.portrait)
+    if tex and (tex:GetWidth() or 0) > 0 then
+        return tex:GetWidth() * tex:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    end
+    return 60
+end
+
+-- the party frame size for circles (w, h) and the circle (d), in UI units:
+-- the circle as big as your portrait (times the party size slider), the name
+-- under it. Edit Mode stops frames at 72 tall: a bigger circle and name
+-- hang below the frame (PartyBlocks.lua widens its click area to match).
 function ns.PartyRingSize()
     local s = tonumber(ns.db.partyBlockScale) or 1
-    local d = math.floor(BASE_D * s / 2 + 0.5) * 2
-    d = math.min(d, MAX_H - NAME_H - 2)
-    return math.max(MIN_W, d + 16), d + NAME_H + 2, d
+    local d = math.floor(PortraitSize() * s / 2 + 0.5) * 2
+    local w = math.max(MIN_W, math.min(MAX_W, d + 16))
+    local h = math.max(MIN_H, math.min(MAX_H, d + NAME_H + 2))
+    return w, h, d
 end
+ns.RING_NAME_H = NAME_H
 
 -------------------------------------------------------------------------------
 --  The arcs. Rotation in radians as the game turns textures (positive =

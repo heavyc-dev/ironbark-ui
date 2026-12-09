@@ -477,10 +477,23 @@ function ns.PlaceRingLevel(b, f)
     b:SetFrameLevel(r.top + 3)
 end
 
+-- the foot: under a circle's name row, where icons below the frame start
+-- (Buffs.lua); lower than the frame when the circle is taller than it
+local function PlaceFoot(f, d)
+    local foot = f.__ibuiFoot or CreateFrame("Frame", nil, f)
+    f.__ibuiFoot = foot
+    local y = -(d + 1 + ns.RING_NAME_H + 2)
+    foot:ClearAllPoints()
+    foot:SetPoint("TOPLEFT", f, "TOPLEFT", 0, y)
+    foot:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, y)
+    foot:SetHeight(1)
+end
+
 -- the circle, the class icon and the name on a block-sized frame
 local function RingParts(f, shape)
+    -- the circle in this frame's units (it may sit at another scale)
     local _, _, d = ns.PartyRingSize()
-    d = math.min(d, f:GetWidth(), f:GetHeight())
+    d = math.floor(d * UIParent:GetEffectiveScale() / f:GetEffectiveScale() + 0.5)
     local r = f.__ibuiRing
     if r and (r.__d ~= d or r.__shape ~= shape) then
         r:Hide()
@@ -499,7 +512,18 @@ local function RingParts(f, shape)
     c:SetSize(r.icon, r.icon)
     c:ClearAllPoints()
     c:SetPoint("CENTER", r, "CENTER", 0, 0)
+    PlaceFoot(f, d)
     return r
+end
+
+-- where icons below a party frame go: under a circle's name, else the frame
+function ns.PartyFoot(f)
+    if not (f and ns.PartyRingsOn() and ns.IsPartyBlock(f)) then return f end
+    if not f.__ibuiFoot then
+        local _, _, d = ns.PartyRingSize()
+        PlaceFoot(f, math.floor(d * UIParent:GetEffectiveScale() / f:GetEffectiveScale() + 0.5))
+    end
+    return f.__ibuiFoot
 end
 
 local function RingName(fs, f, r, role)
@@ -522,6 +546,9 @@ local function SkinRing(f)
         if f[k] then f[k]:SetAlpha(0) end
     end
     local r = RingParts(f, ns.PartyShape())
+    -- a circle taller than the frame: clicks reach its lower part and name too
+    local over = math.max(0, 1 + r:GetHeight() + ns.RING_NAME_H + 2 - f:GetHeight())
+    f:SetHitRectInsets(0, 0, 0, -over)
     local role = f.roleIcon
     if role then
         role:ClearAllPoints()
@@ -853,8 +880,9 @@ local function MockRingBlock(parent, s, w, h)
         local dc = GetQuestDifficultyColor and GetQuestDifficultyColor(s.level)
         if dc then b.text:SetTextColor(dc.r, dc.g, dc.b) end
     end
-    if s.hot then SampleIcon(f, 774):SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -3) end
-    if s.missing then SampleIcon(f, 1243):SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, -3) end
+    local foot = f.__ibuiFoot
+    if s.hot then SampleIcon(f, 774):SetPoint("TOPLEFT", foot, "BOTTOMLEFT", 0, -3) end
+    if s.missing then SampleIcon(f, 1243):SetPoint("TOPRIGHT", foot, "BOTTOMRIGHT", 0, -3) end
     return f
 end
 
