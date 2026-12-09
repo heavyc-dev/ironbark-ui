@@ -39,6 +39,7 @@ ns.defaults = {
     bankWindow        = true,     -- Ironbark's bank window (needs combinedBags)
     autoRepair        = false,    -- repair everything when a merchant who can opens (Merchant.lua)
     autoSellJunk      = false,    -- sell grey / marked-junk items when a merchant opens
+    fastLoot          = false,    -- auto loot takes every slot at once (Loot.lua)
     chatPolish        = true,     -- master switch for every chat* below
     chatAutoHide      = true,     -- chat fades away 30s after the last activity that matters
     questTracker      = true,     -- Ironbark's own quest tracker

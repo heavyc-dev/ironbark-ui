@@ -240,6 +240,10 @@ local function Build()
     Checkbox("bankWindow", "Ironbark bank window",
         "The bank as one window like the bags: search, Sections view, pins and the category sort. Its Bank bags button shows the game's own bank window for buying slots and swapping bank bags. Needs \"One bag window\". Takes effect the next time you open the bank.")
 
+    Header("Looting")
+    Checkbox("fastLoot", "Fast auto loot",
+        "Auto loot takes everything at once instead of one item at a time. Follows the game's auto loot setting and its modifier key. The loot window stays up as usual for anything that can't be taken (full bags, bind confirmations).")
+
     Header("Merchants")
     Checkbox("autoRepair", "Repair automatically",
         "Repairs all your gear with your own gold as soon as you open a merchant who can repair, and says what it cost.")

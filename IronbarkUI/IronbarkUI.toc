@@ -18,6 +18,7 @@ ActionBars.lua
 ManaRegen.lua
 Bags.lua
 Merchant.lua
+Loot.lua
 Theme.lua
 Buffs.lua
 Probe.lua
