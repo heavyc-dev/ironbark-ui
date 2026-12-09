@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.1
+
+- Internal tidy-up: settings backups and layout copies use the game's own table
+  copy. No change in behaviour.
+
 ## 1.2.0
 
 - Party blocks: Blizzard's raid-style party frames in the native look: gold

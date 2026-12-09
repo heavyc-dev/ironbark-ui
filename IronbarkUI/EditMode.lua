@@ -22,13 +22,6 @@ local function Enum_(tbl, key)
     return t and t[key]
 end
 
-local function DeepCopy(t)
-    if type(t) ~= "table" then return t end
-    local c = {}
-    for k, v in pairs(t) do c[k] = DeepCopy(v) end
-    return c
-end
-
 local function EditModeOpen()
     local emf = EditModeManagerFrame
     return emf and (emf.editModeActive or emf:IsShown()) or false
@@ -545,7 +538,7 @@ function ns.ApplyPreset(key)
     end
 
     wipe(skipped)
-    local layout = DeepCopy(modern)
+    local layout = CopyTable(modern)
     layout.layoutName = ns.LAYOUT_NAME
     layout.layoutType = Enum.EditModeLayoutType.Account
     ApplyPresetToLayout(layout, modern, preset)
