@@ -504,13 +504,6 @@ end
 local ATTACK_SET = {}
 for _, s in ipairs(ATTACK_SPELLS) do ATTACK_SET[s] = true end
 
-local function DeepCopy(t)
-    if type(t) ~= "table" then return t end
-    local c = {}
-    for k, v in pairs(t) do c[k] = DeepCopy(v) end
-    return c
-end
-
 local function ClickLegendSet()
     local db, char = _G.ClickLegendCastDB, _G.ClickLegendCharDB
     local name = char and char.cast and char.cast.set
@@ -542,7 +535,7 @@ local function ConvertClickLegend()
                 else
                     ns.db.clickLegendBackup = ns.db.clickLegendBackup or { set = setName, bindings = {} }
                     if not ns.db.clickLegendBackup.bindings[bi] then
-                        ns.db.clickLegendBackup.bindings[bi] = DeepCopy(binding.rules)
+                        ns.db.clickLegendBackup.bindings[bi] = CopyTable(binding.rules)
                     end
                     local c = "[@mouseover,harm]"
                     local lines = {
@@ -575,7 +568,7 @@ local function RestoreClickLegend()
     local set = db and db.sets and db.sets[b.set]
     if set and set.bindings then
         for bi, rules in pairs(b.bindings) do
-            if set.bindings[bi] then set.bindings[bi].rules = DeepCopy(rules) end
+            if set.bindings[bi] then set.bindings[bi].rules = CopyTable(rules) end
         end
     end
     ns.db.clickLegendBackup = nil
