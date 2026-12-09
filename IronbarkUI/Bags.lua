@@ -842,8 +842,11 @@ end
 --  merchant stays open. The merchant's buyback tab is the undo.
 -------------------------------------------------------------------------------
 local selling
+-- Merchant.lua keeps ns.atMerchant, so this also works without the bag window
+local function AtMerchant() return merchantOpen or ns.atMerchant end
+
 local function SellJunk()
-    if selling or InCombatLockdown() or not merchantOpen then return end
+    if selling or InCombatLockdown() or not AtMerchant() then return end
     local list = {}
     for bag = BACKPACK, LAST_BAG do
         for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
@@ -860,7 +863,7 @@ local function SellJunk()
     selling = C_Timer.NewTicker(0.1, function(ticker)
         i = i + 1
         local e = list[i]
-        if not e or not merchantOpen or InCombatLockdown() or GetCursorInfo() then
+        if not e or not AtMerchant() or InCombatLockdown() or GetCursorInfo() then
             ticker:Cancel()
             selling = nil
             if sold > 0 then
@@ -875,6 +878,7 @@ local function SellJunk()
         end
     end)
 end
+ns.SellJunk = SellJunk
 
 -------------------------------------------------------------------------------
 --  Class crest as the bag portrait

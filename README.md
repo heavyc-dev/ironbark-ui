@@ -78,7 +78,8 @@ the addon.
   where stacks of the same item show as one and a click on a section title
   collapses it. The broom sorts items into that order. Search box, item
   levels on gear, the keyring (key button), and a Sell junk button at
-  merchants. Hold Alt and click an item to pin it; Alt-right-click to mark it
+  merchants. Optional (off by default): repair and sell junk automatically
+  when a merchant opens, and fast auto loot (everything taken at once). Hold Alt and click an item to pin it; Alt-right-click to mark it
   as junk or move it to a section, or drop it on a section title. In Sections
   view, drag an item onto another to rearrange them. The cog holds the
   window's settings (columns, slot size, stacking...). The bank opens as the

@@ -25,6 +25,9 @@ ns.defaults = {
     hotIcons          = true,     -- your HoTs under the left side of party frames
     partyBlocks       = false,    -- raid-style party frames in the native look (PartyBlocks.lua)
     partyBlockScale   = 1,        -- their size next to your own frame's bars (0.9 - 1.1)
+    partyShape        = "blocks", -- party frames as "blocks", or circles: "rings" / "split" (PartyRings.lua)
+    selfCircle        = false,    -- your own frame as a circle (UnitCircles.lua)
+    targetCircle      = false,    -- the target frame as a circle
     raidBlocks        = true,     -- raid frames in the same look
     dispelOutline     = true,     -- party / raid outline in the color of a debuff you can remove
     totFrame          = true,     -- Ironbark's target of target, right of the target frame
@@ -34,6 +37,9 @@ ns.defaults = {
     combinedBags      = true,     -- one bag window
     bagItemLevels     = true,     -- item level on weapons and armor in the bag window
     bankWindow        = true,     -- Ironbark's bank window (needs combinedBags)
+    autoRepair        = false,    -- repair everything when a merchant who can opens (Merchant.lua)
+    autoSellJunk      = false,    -- sell grey / marked-junk items when a merchant opens
+    fastLoot          = false,    -- auto loot takes every slot at once (Loot.lua)
     chatPolish        = true,     -- master switch for every chat* below
     chatAutoHide      = true,     -- chat fades away 30s after the last activity that matters
     questTracker      = true,     -- Ironbark's own quest tracker
@@ -189,6 +195,17 @@ end
 --  Combat queue: protected work (Edit Mode writes, frame anchors) waits for
 --  PLAYER_REGEN_ENABLED. Keyed so repeated requests collapse into one.
 -------------------------------------------------------------------------------
+-------------------------------------------------------------------------------
+--  Click casting on our own unit buttons (circles, target of target, focus,
+--  pet): offered through ClickCastFrames, the table click-cast addons
+--  (Clique, Better Click Bindings / ClickLegend) read; nil takes one back.
+--  Blizzard's own click bindings already work on them (SecureUnitButton).
+-------------------------------------------------------------------------------
+function ns.OfferClickCast(frame, on)
+    ClickCastFrames = ClickCastFrames or {}
+    ClickCastFrames[frame] = on and true or nil
+end
+
 local queued, queueOrder = {}, {}
 function ns.RunOutOfCombat(key, fn)
     if not InCombatLockdown() then
@@ -273,6 +290,7 @@ local HELP = {
     { "/ibui buffs test", "preview every buff reminder icon" },
     { "/ibui demo", "show the party, raid and target-of-target looks without a group" },
     { "/ibui party on|off", "raid-style party frames on / off (reloads)" },
+    { "/ibui party blocks|rings|split", "party frames as blocks, or circles (reloads)" },
     { "/ibui probe", "support: 40s of notes on heals and auras, saved on /reload" },
     { "/ibui debug", "save diagnostics (then /reload)" },
     { "/ibui trace", "turn the game's taint log on or off (for blocked-action reports)" },
@@ -313,6 +331,9 @@ SlashCmdList.IRONBARKUI = function(msg)
     elseif cmd == "party" then
         if arg == "on" or arg == "off" then
             if ns.SetPartyBlocks then ns.SetPartyBlocks(arg == "on") end
+        elseif arg == "blocks" or arg == "rings" or arg == "split" then
+            ns.db.partyShape = arg
+            if ns.SetPartyBlocks then ns.SetPartyBlocks(true) end
         elseif ns.ToggleDemo then
             ns.ToggleDemo()
         end

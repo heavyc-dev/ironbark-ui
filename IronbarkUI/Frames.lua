@@ -249,9 +249,45 @@ local function QueueRow() C_Timer.After(0, LayoutPartyRow) end
 local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local BADGE = 18
 
+-- the round badge itself: gold rim, dark middle, the number (b.text)
+local function SetBadgeSize(b, size)
+    b:SetSize(size, size)
+    local font, _, flags = b.text:GetFont()
+    if font then b.text:SetFont(font, math.max(8, math.floor(size * 0.56 + 0.5)), flags) end
+end
+
+local function LevelCircle(parent, size)
+    local b = CreateFrame("Frame", nil, parent)
+    b:SetSize(BADGE, BADGE)
+    b.SetBadgeSize = SetBadgeSize
+    b:SetFrameLevel(parent:GetFrameLevel() + 8)
+    b:EnableMouse(false)
+    local rim = b:CreateTexture(nil, "BORDER")
+    rim:SetTexture(CIRCLE)
+    rim:SetAllPoints()
+    rim:SetVertexColor(0.72, 0.6, 0.3) -- worn gold, like the frame art
+    local bg = b:CreateTexture(nil, "ARTWORK")
+    bg:SetTexture(CIRCLE)
+    bg:SetPoint("TOPLEFT", 1.5, -1.5)
+    bg:SetPoint("BOTTOMRIGHT", -1.5, 1.5)
+    bg:SetVertexColor(0.05, 0.05, 0.05, 0.95)
+    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    b.text:SetPoint("CENTER", 0.5, 0)
+    if size and size ~= BADGE then SetBadgeSize(b, size) end
+    return b
+end
+ns.LevelCircle = LevelCircle -- the party circles' demo too (PartyBlocks.lua)
+
 local function LevelBadge(m)
     if m.__ibuiLevel then return m.__ibuiLevel end
     local portrait = m.portrait or m.Portrait or (m.PartyMemberFrameContainer and m.PartyMemberFrameContainer.Portrait)
+    if ns.IsPartyBlock and ns.IsPartyBlock(m) and ns.PartyRingsOn and ns.PartyRingsOn() then
+        -- party circles: the round badge on the circle's rim (PartyBlocks.lua places it)
+        local b = LevelCircle(m)
+        ns.PlaceRingLevel(b, m)
+        m.__ibuiLevel = b
+        return b
+    end
     local b = CreateFrame("Frame", nil, m)
     b:SetSize(BADGE, BADGE)
     if ns.IsPartyBlock and ns.IsPartyBlock(m) then
@@ -648,6 +684,8 @@ function ns.Debug()
         tostring(BarScreenWidth(TargetFrame)), tostring(TargetFrame and TargetFrame:GetScale()))
     if ns.PartyBlockStats then add("%s", ns.PartyBlockStats()) end
     if ns.ToTStats then add("%s", ns.ToTStats()) end
+    if ns.RingStats then add("%s", ns.RingStats()) end
+    if ns.CircleStats then add("%s", ns.CircleStats()) end
     if ns.BarGaps then add("%s", ns.BarGaps()) end
     if ns.BagStats then add("%s", ns.BagStats()) end
     if ns.ThemeStats then add("%s", ns.ThemeStats()) end

@@ -126,6 +126,12 @@ local function Build()
         "One line of value | percent instead of the game's own wording.", ns.RefreshFrames)
     Checkbox("alwaysText", "Always show health / mana numbers",
         "On your own, target and party frames. Off: only on mouseover and in combat.", ns.RefreshFrames)
+    Checkbox("selfCircle", "Your frame as a circle",
+        "Your portrait in a ring of health and power, on the portrait's spot, with your name under it and the level on the rim (the party circles' look; their shape if that is the split ring). Blizzard's frame art and bars are hidden; your class resource bar stays. Click: target yourself.",
+        function() if ns.RefreshSelfCircle then ns.RefreshSelfCircle() end end)
+    Checkbox("targetCircle", "Target frame as a circle",
+        "The target's portrait in a ring of health and power, on the portrait's spot, name under it, level on the rim and its raid marker on top. The rim shows your threat on it. Its buffs, debuffs and cast bar stay where they are.",
+        function() if ns.RefreshTargetCircle then ns.RefreshTargetCircle() end end)
     Checkbox("castBarAlways", "Always show cast bar",
         "Keep an empty cast bar frame on screen between casts.",
         function() if ns.UpdateCastGhost then ns.UpdateCastGhost() end end)
@@ -171,6 +177,29 @@ local function Build()
             StaticPopup_Show("IRONBARKUI_PARTYBLOCKS", on and "Switch your party frames to blocks?"
                 or "Switch back to the classic party frames?", nil, on)
         end)
+    -- blocks or circles (PartyRings.lua); a different size, so the layout
+    -- is re-saved (reload), and choosing circles switches the party look on
+    local function PartyShapeDropdown()
+        if not (Settings.CreateDropdown and Settings.CreateControlTextContainer) then return end
+        local names = { blocks = "Blocks", rings = "Circles: two rings", split = "Circles: split ring" }
+        local setting = Settings.RegisterAddOnSetting(cat, "IRONBARKUI_partyShape", "partyShape",
+            ns.db, Settings.VarType.String, "Party frame shape", ns.defaults.partyShape)
+        setting:SetValueChangedCallback(function()
+            if not ns.db.partyBlocks and ns.db.partyShape == "blocks" then return end
+            StaticPopup_Show("IRONBARKUI_PARTYBLOCKS",
+                ("Switch your party frames to %s?"):format(names[ns.PartyShape()]:lower()), nil, true)
+        end)
+        local function Options()
+            local c = Settings.CreateControlTextContainer()
+            c:Add("blocks", names.blocks, "Bars in rounded bronze edges, the name on a plate above them.")
+            c:Add("rings", names.rings, "The class icon in a circle: health in a ring around it, power in a thin ring inside, both filling clockwise from the top.")
+            c:Add("split", names.split, "The class icon in a circle: one ring, health up the left half, power up the right.")
+            return c:GetData()
+        end
+        Settings.CreateDropdown(cat, setting, Options,
+            "How the raid-style party frames are drawn. Circles are as big as your own portrait (times the party size slider); the level sits on the rim at the lower left, as on a portrait; the name and role go under the circle; the rim takes the threat and dispel colors, and a gold ring marks your target. Switching saves your Edit Mode layout and reloads.")
+    end
+    PartyShapeDropdown()
     PartySizeSlider()
     Checkbox("raidBlocks", "Raid frames in the same look",
         "Raid frames get the same bar texture and rounded bronze outlines (smaller: the name stays inside the health bar). Turning off needs a reload.",
@@ -210,6 +239,16 @@ local function Build()
         function() if ns.RefreshBags then ns.RefreshBags() end end)
     Checkbox("bankWindow", "Ironbark bank window",
         "The bank as one window like the bags: search, Sections view, pins and the category sort. Its Bank bags button shows the game's own bank window for buying slots and swapping bank bags. Needs \"One bag window\". Takes effect the next time you open the bank.")
+
+    Header("Looting")
+    Checkbox("fastLoot", "Fast auto loot",
+        "Auto loot takes everything at once instead of one item at a time. Follows the game's auto loot setting and its modifier key. The loot window stays out of sight, and appears only for what can't be taken (full bags, bind confirmations, rolls).")
+
+    Header("Merchants")
+    Checkbox("autoRepair", "Repair automatically",
+        "Repairs all your gear with your own gold as soon as you open a merchant who can repair, and says what it cost.")
+    Checkbox("autoSellJunk", "Sell junk automatically",
+        "Sells grey items, and anything you marked as junk (Alt-right-click in the bag window), as soon as you open a merchant. The merchant's buyback tab is the undo.")
 
     Page("Chat & quests")
     Header("Chat")
