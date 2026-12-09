@@ -171,6 +171,29 @@ local function Build()
             StaticPopup_Show("IRONBARKUI_PARTYBLOCKS", on and "Switch your party frames to blocks?"
                 or "Switch back to the classic party frames?", nil, on)
         end)
+    -- blocks or circles (PartyRings.lua); a different size, so the layout
+    -- is re-saved (reload), and choosing circles switches the party look on
+    local function PartyShapeDropdown()
+        if not (Settings.CreateDropdown and Settings.CreateControlTextContainer) then return end
+        local names = { blocks = "Blocks", rings = "Circles: two rings", split = "Circles: split ring" }
+        local setting = Settings.RegisterAddOnSetting(cat, "IRONBARKUI_partyShape", "partyShape",
+            ns.db, Settings.VarType.String, "Party frame shape", ns.defaults.partyShape)
+        setting:SetValueChangedCallback(function()
+            if not ns.db.partyBlocks and ns.db.partyShape == "blocks" then return end
+            StaticPopup_Show("IRONBARKUI_PARTYBLOCKS",
+                ("Switch your party frames to %s?"):format(names[ns.PartyShape()]:lower()), nil, true)
+        end)
+        local function Options()
+            local c = Settings.CreateControlTextContainer()
+            c:Add("blocks", names.blocks, "Bars in rounded bronze edges, the name on a plate above them.")
+            c:Add("rings", names.rings, "The class icon in a circle: health in a ring around it, power in a thin ring inside, both filling clockwise from the top.")
+            c:Add("split", names.split, "The class icon in a circle: one ring, health up the left half, power up the right.")
+            return c:GetData()
+        end
+        Settings.CreateDropdown(cat, setting, Options,
+            "How the raid-style party frames are drawn. Circles: the level sits on the rim at the lower left, as on a portrait; the name and role go under the circle; the rim takes the threat and dispel colors, and a gold ring marks your target. Switching saves your Edit Mode layout and reloads.")
+    end
+    PartyShapeDropdown()
     PartySizeSlider()
     Checkbox("raidBlocks", "Raid frames in the same look",
         "Raid frames get the same bar texture and rounded bronze outlines (smaller: the name stays inside the health bar). Turning off needs a reload.",

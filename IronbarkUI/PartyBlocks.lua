@@ -8,6 +8,8 @@
 --      name plate, health bar and power bar as tall as yours (measured from
 --      the live frame, times the party size slider); a round class icon at the
 --      plate's left end, the level at its right, power numbers on the bar
+--    * or party as circles (Options > Frames > Party frame shape): the class
+--      icon in a ring of health and power, drawn by PartyRings.lua
 --    * raid (on by default): the same bars and outlines, smaller - no plate,
 --      the name stays inside the health bar
 --    * every piece in its own rounded bronze outline, on a dark fill
@@ -110,6 +112,11 @@ local function Even(v, lo, hi)
 end
 
 function ns.PartyBlockSize()
+    -- circles: their own size (PartyRings.lua)
+    if ns.PartyShape and ns.PartyShape() ~= "blocks" then
+        local w, h = ns.PartyRingSize()
+        return w, h
+    end
     local w, health, power = 140, 14, 10
     local p = PlayerFrame
     local hb, mb = p and p.healthbar, p and p.manabar
@@ -171,6 +178,7 @@ end
 
 -- every outline of a block in one color (threat), or bronze
 local function SetEdgeColor(f, r, g, b)
+    if f.__ibuiRing then f.__ibuiRing:SetRimColor(r, g, b) end -- a circle: its rim
     local d = f.__ibuiDeco
     if not d then return end
     if r then d.color = { r, g, b } else d.color = nil end
@@ -366,7 +374,7 @@ end
 
 -- the outline: dispel color, else threat, else bronze
 local function UpdateThreat(f)
-    if not (f.__ibuiDeco and StyleOf(f)) then return end
+    if not ((f.__ibuiDeco or f.__ibuiRing) and StyleOf(f)) then return end
     local unit = f.displayedUnit or f.unit
     if not (unit and UnitExists(unit)) then
         PaintThreat(f, 0)
@@ -417,6 +425,7 @@ end
 
 function ns.UpdateBlockPower(f)
     if not ns.db.partyBlocks then return end
+    if ns.PartyRingsOn() then return end -- circles: power is the ring, no numbers
     local fs = PowerString(f)
     if not fs then return end
     local unit = f.displayedUnit or f.unit
@@ -445,11 +454,94 @@ end
 local HIDE = { "horizTopBorder", "horizBottomBorder", "verticalLeftBorder", "verticalRightBorder",
     "horizDivider", "background" }
 
+-------------------------------------------------------------------------------
+--  Party circles (PartyRings.lua draws the ring): Blizzard's bars and
+--  highlights stay, invisible; the class icon in the middle, the name and
+--  role under the circle, the level badge on the rim's lower left.
+-------------------------------------------------------------------------------
+local RING_HIDE = { "healthBar", "powerBar", "statusText", "selectionHighlight", "TempMaxHealthLoss",
+    "myHealPrediction", "otherHealPrediction", "totalAbsorb", "totalAbsorbOverlay", "TotalAbsorbLeftShadow",
+    "myHealAbsorb", "myHealAbsorbOverlay", "myHealAbsorbLeftShadow", "overAbsorbGlow", "overHealAbsorbGlow" }
+
+-- the level badge (Frames.lua makes it): on the rim at the lower left, where
+-- a portrait has its level
+function ns.PlaceRingLevel(b, f)
+    local r = f.__ibuiRing
+    b:ClearAllPoints()
+    if not r then
+        b:SetPoint("CENTER", f, "TOPLEFT", 10, -10)
+        return
+    end
+    local k = r:GetWidth() * (1 - math.sqrt(0.5)) / 2
+    b:SetPoint("CENTER", r, "BOTTOMLEFT", k, k)
+    b:SetFrameLevel(r.top + 3)
+end
+
+-- the circle, the class icon and the name on a block-sized frame
+local function RingParts(f, shape)
+    local _, _, d = ns.PartyRingSize()
+    d = math.min(d, f:GetWidth(), f:GetHeight())
+    local r = f.__ibuiRing
+    if r and (r.__d ~= d or r.__shape ~= shape) then
+        r:Hide()
+        r = nil
+    end
+    if not r then
+        r = ns.CreatePartyRing(f, d, shape)
+        r.__d, r.__shape = d, shape
+        f.__ibuiRing = r
+    end
+    r:ClearAllPoints()
+    r:SetPoint("TOP", f, "TOP", 0, -1)
+    r:Show()
+    local c = ClassIcon(f)
+    c:SetFrameLevel(r.top + 1)
+    c:SetSize(r.icon, r.icon)
+    c:ClearAllPoints()
+    c:SetPoint("CENTER", r, "CENTER", 0, 0)
+    return r
+end
+
+local function RingName(fs, f, r, role)
+    fs:SetFontObject(GameFontNormalSmall)
+    fs:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+    fs:SetJustifyH("CENTER")
+    fs:SetShadowOffset(1, -1)
+    fs:ClearAllPoints()
+    -- the row under the circle; room for the role icon at its left
+    local y = -(r:GetHeight() + 3)
+    fs:SetPoint("TOPLEFT", f, "TOPLEFT", role and 13 or 1, y)
+    fs:SetPoint("TOPRIGHT", f, "TOPRIGHT", -1, y)
+end
+
+local function SkinRing(f)
+    for _, k in ipairs(HIDE) do
+        if f[k] then f[k]:SetAlpha(0) end
+    end
+    for _, k in ipairs(RING_HIDE) do
+        if f[k] then f[k]:SetAlpha(0) end
+    end
+    local r = RingParts(f, ns.PartyShape())
+    local role = f.roleIcon
+    if role then
+        role:ClearAllPoints()
+        role:SetSize(12, 12)
+        role:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -(r:GetHeight() + 2))
+    end
+    if f.name then RingName(f.name, f, r, role and role:IsShown() and role or nil) end
+    if f.__ibuiPower then f.__ibuiPower:Hide() end
+    if f.__ibuiLevel then ns.PlaceRingLevel(f.__ibuiLevel, f) end
+    if ns.MirrorPartyRing then ns.MirrorPartyRing(f) end
+    if ns.UpdatePartyRing then ns.UpdatePartyRing(f) end
+    UpdateThreat(f)
+end
+
 local function Skin(f)
     local st = f and f.healthBar and StyleOf(f)
     if not st then return end
     local h = f:GetHeight()
     if not h or h <= 0 then return end
+    if st == PARTY and ns.PartyRingsOn() then return SkinRing(f) end
     local m = Metrics(h, st)
     for _, k in ipairs(HIDE) do
         if f[k] then f[k]:SetAlpha(0) end
@@ -663,7 +755,7 @@ end
 -------------------------------------------------------------------------------
 local SAMPLES = {
     { class = "WARRIOR", level = 60, health = 0.86, power = 0.35, threat = 3 },
-    { class = "PRIEST",  level = 60, health = 1.00, power = 0.72, hot = true },
+    { class = "PRIEST",  level = 60, health = 1.00, power = 0.72, hot = true, target = true },
     { class = "MAGE",    level = 59, health = 0.54, power = 0.90, missing = true, threat = 1 },
     { class = "ROGUE",   level = 58, health = 0.23, power = 1.00, dispel = "Poison" },
 }
@@ -737,6 +829,35 @@ local function MockPartyBlock(parent, s, w, h)
     return f
 end
 
+-- a party circle: ring, class icon, name, level badge
+local function MockRingBlock(parent, s, w, h)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(w, h)
+    local r = RingParts(f, ns.PartyShape())
+    r:SetHealthFraction(s.health)
+    r:SetPowerFraction(s.power)
+    local c = (C_ClassColor and C_ClassColor.GetClassColor(s.class)) or RAID_CLASS_COLORS[s.class]
+    if c then r:SetHealthColor(c.r, c.g, c.b) end
+    r:SetPowerColor(PowerColor(TokenFor(s.class)))
+    r:SetTargeted(s.target)
+    PaintThreat(f, s.threat or 0)
+    if s.dispel and DISPEL[s.dispel] then SetEdgeColor(f, unpack(DISPEL[s.dispel])) end
+    ShowClass(ClassIcon(f), s.class)
+    local name = f:CreateFontString(nil, "OVERLAY")
+    RingName(name, f, r)
+    name:SetText(s.name or ClassName(s.class))
+    if ns.LevelCircle then
+        local b = ns.LevelCircle(f)
+        ns.PlaceRingLevel(b, f)
+        b.text:SetText(s.level)
+        local dc = GetQuestDifficultyColor and GetQuestDifficultyColor(s.level)
+        if dc then b.text:SetTextColor(dc.r, dc.g, dc.b) end
+    end
+    if s.hot then SampleIcon(f, 774):SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -3) end
+    if s.missing then SampleIcon(f, 1243):SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, -3) end
+    return f
+end
+
 local function MockRaidBlock(parent, s, w, h)
     local f, _, hb = MockBars(parent, s, w, h, RAID)
     local name = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -778,8 +899,9 @@ local function BuildPartyDemo(p, w, h)
     } }
     for _, s in ipairs(SAMPLES) do list[#list + 1] = s end
     local row = CreateFrame("Frame", nil, p)
+    local mock = ns.PartyShape() ~= "blocks" and MockRingBlock or MockPartyBlock
     for i, s in ipairs(list) do
-        local ok, block = pcall(MockPartyBlock, row, s, w, h)
+        local ok, block = pcall(mock, row, s, w, h)
         if ok and block then block:SetPoint("TOPLEFT", row, "TOPLEFT", (i - 1) * w, 0) end
     end
     row:SetSize(#list * w, h)
@@ -838,7 +960,7 @@ function ns.ToggleDemo()
         return
     end
     local w, h = ns.PartyBlockSize()
-    local key = w .. "x" .. h
+    local key = w .. "x" .. h .. ns.PartyShape()
     if not demo or demoKey ~= key then
         if demo then demo:Hide() end
         demo = CreateFrame("Frame", nil, UIParent)

@@ -25,6 +25,7 @@ ns.defaults = {
     hotIcons          = true,     -- your HoTs under the left side of party frames
     partyBlocks       = false,    -- raid-style party frames in the native look (PartyBlocks.lua)
     partyBlockScale   = 1,        -- their size next to your own frame's bars (0.9 - 1.1)
+    partyShape        = "blocks", -- party frames as "blocks", or circles: "rings" / "split" (PartyRings.lua)
     raidBlocks        = true,     -- raid frames in the same look
     dispelOutline     = true,     -- party / raid outline in the color of a debuff you can remove
     totFrame          = true,     -- Ironbark's target of target, right of the target frame
@@ -273,6 +274,7 @@ local HELP = {
     { "/ibui buffs test", "preview every buff reminder icon" },
     { "/ibui demo", "show the party, raid and target-of-target looks without a group" },
     { "/ibui party on|off", "raid-style party frames on / off (reloads)" },
+    { "/ibui party blocks|rings|split", "party frames as blocks, or circles (reloads)" },
     { "/ibui probe", "support: 40s of notes on heals and auras, saved on /reload" },
     { "/ibui debug", "save diagnostics (then /reload)" },
     { "/ibui trace", "turn the game's taint log on or off (for blocked-action reports)" },
@@ -313,6 +315,9 @@ SlashCmdList.IRONBARKUI = function(msg)
     elseif cmd == "party" then
         if arg == "on" or arg == "off" then
             if ns.SetPartyBlocks then ns.SetPartyBlocks(arg == "on") end
+        elseif arg == "blocks" or arg == "rings" or arg == "split" then
+            ns.db.partyShape = arg
+            if ns.SetPartyBlocks then ns.SetPartyBlocks(true) end
         elseif ns.ToggleDemo then
             ns.ToggleDemo()
         end

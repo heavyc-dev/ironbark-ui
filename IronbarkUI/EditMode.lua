@@ -635,7 +635,8 @@ function ns.SetPartyBlocks(on)
 
     ns.db.partyBlocks = on and true or false
     ns.db.skippedSettings = #skipped > 0 and table.concat(skipped, ", ") or nil
-    ns.Reload(on and "Party frames switched to blocks." or "Classic party frames are back.")
+    ns.Reload(on and (ns.PartyShape() == "blocks" and "Party frames switched to blocks." or "Party frames switched to circles.")
+        or "Classic party frames are back.")
     return true
 end
 

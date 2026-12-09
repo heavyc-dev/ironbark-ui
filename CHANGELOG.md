@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Party circles: a shape option for the raid-style party frames (Options >
+  Frames > Party frame shape, or /ibui party rings|split|blocks). The class
+  icon sits in a circle with health and power around it, either as two rings
+  (health outside, power inside, clockwise from the top) or one ring split
+  in halves (health left, power right, from the bottom). The level badge sits
+  on the rim's lower left, as on a portrait; the rim takes threat and dispel
+  colors, and a gold ring marks your target. The rings update in combat.
+
 ## 1.2.1
 
 - Internal tidy-up: settings backups and layout copies use the game's own table

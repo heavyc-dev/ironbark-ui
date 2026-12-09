@@ -10,6 +10,7 @@ Core.lua
 Presets.lua
 EditMode.lua
 Frames.lua
+PartyRings.lua
 PartyBlocks.lua
 SmallFrames.lua
 ActionBars.lua

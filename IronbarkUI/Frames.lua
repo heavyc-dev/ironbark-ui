@@ -249,9 +249,37 @@ local function QueueRow() C_Timer.After(0, LayoutPartyRow) end
 local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local BADGE = 18
 
+-- the round badge itself: gold rim, dark middle, the number (b.text)
+local function LevelCircle(parent)
+    local b = CreateFrame("Frame", nil, parent)
+    b:SetSize(BADGE, BADGE)
+    b:SetFrameLevel(parent:GetFrameLevel() + 8)
+    b:EnableMouse(false)
+    local rim = b:CreateTexture(nil, "BORDER")
+    rim:SetTexture(CIRCLE)
+    rim:SetAllPoints()
+    rim:SetVertexColor(0.72, 0.6, 0.3) -- worn gold, like the frame art
+    local bg = b:CreateTexture(nil, "ARTWORK")
+    bg:SetTexture(CIRCLE)
+    bg:SetPoint("TOPLEFT", 1.5, -1.5)
+    bg:SetPoint("BOTTOMRIGHT", -1.5, 1.5)
+    bg:SetVertexColor(0.05, 0.05, 0.05, 0.95)
+    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    b.text:SetPoint("CENTER", 0.5, 0)
+    return b
+end
+ns.LevelCircle = LevelCircle -- the party circles' demo too (PartyBlocks.lua)
+
 local function LevelBadge(m)
     if m.__ibuiLevel then return m.__ibuiLevel end
     local portrait = m.portrait or m.Portrait or (m.PartyMemberFrameContainer and m.PartyMemberFrameContainer.Portrait)
+    if ns.IsPartyBlock and ns.IsPartyBlock(m) and ns.PartyRingsOn and ns.PartyRingsOn() then
+        -- party circles: the round badge on the circle's rim (PartyBlocks.lua places it)
+        local b = LevelCircle(m)
+        ns.PlaceRingLevel(b, m)
+        m.__ibuiLevel = b
+        return b
+    end
     local b = CreateFrame("Frame", nil, m)
     b:SetSize(BADGE, BADGE)
     if ns.IsPartyBlock and ns.IsPartyBlock(m) then
