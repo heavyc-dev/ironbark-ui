@@ -149,6 +149,57 @@ local function ActionText(slot)
     return kind and tostring(kind) or "empty"
 end
 
+-------------------------------------------------------------------------------
+--  Controller mode: while the gamepad HUD is on screen, ClickLegend's panel
+--  (mouse-click casting, no use with a controller) is faded out and lets
+--  clicks through; it comes back when the HUD goes. Only its display panel:
+--  its click-casting frames are never touched.
+-------------------------------------------------------------------------------
+local function ControllerMode()
+    local hud = GamepadMainActionBarFrame
+    if not hud then return false end
+    local ok, on = pcall(function() return hud:IsVisible() and true or false end)
+    return ok and on
+end
+ns.ControllerMode = ControllerMode
+
+local panelMouse -- whether ClickLegend's panel took clicks before we hid it
+
+local function ApplyControllerMode()
+    local panel = ClickLegendPanel
+    if not panel then return end
+    local hide = ControllerMode() and ns.db.padHideClickLegend ~= false
+    if hide and panelMouse == nil then panelMouse = panel:IsMouseEnabled() end
+    if not hide and panelMouse == nil then return end -- never hidden: leave it be
+    panel:SetAlpha(hide and 0 or 1)
+    if not (InCombatLockdown() and panel:IsProtected()) then
+        panel:EnableMouse(not hide and panelMouse)
+    end
+    if not hide then panelMouse = nil end
+end
+ns.ApplyControllerMode = ApplyControllerMode
+
+local hooked = false
+local function HookControllerMode()
+    if hooked then return end
+    local hud = GamepadMainActionBarFrame
+    if hud then
+        hooked = true
+        hud:HookScript("OnShow", function() C_Timer.After(0, ApplyControllerMode) end)
+        hud:HookScript("OnHide", function() C_Timer.After(0, ApplyControllerMode) end)
+    end
+    if ClickLegendPanel and not ns.__clPanelHooked then
+        ns.__clPanelHooked = true
+        ClickLegendPanel:HookScript("OnShow", function() C_Timer.After(0, ApplyControllerMode) end)
+    end
+    ApplyControllerMode()
+end
+
+ns.OnLogin(function()
+    HookControllerMode()
+    C_Timer.After(2, HookControllerMode) -- ClickLegend and the HUD may be built a moment later
+end)
+
 function ns.DumpPad()
     local out, capped = {}, false
     local function add(fmt, ...)
@@ -363,6 +414,61 @@ function ns.DumpPad()
         end
         table.sort(fns)
         add("%s methods: %s", padButtons[1], table.concat(fns, " "))
+    end
+
+    -- 7. where things sit on screen (left, bottom, width, height; UIParent
+    -- is the reference), to place the UI around the HUD
+    add("UIParent %s scale=%s", Try(function()
+        return ("%.0fx%.0f"):format(UIParent:GetWidth(), UIParent:GetHeight())
+    end), Try(function() return UIParent:GetEffectiveScale() end))
+    local RECTS = {
+        "GamepadMainActionBarFrame", HUD .. "TopCenteredAnchorTopBar", HUD .. "LeftCenteredAnchorLeftBar",
+        HUD .. "RightCenteredAnchorRightBar", HUD .. "BottomCenteredAnchorBottomBar",
+        HUD .. "ShortcutsActionBar", HUD .. "FriendlyTargetingActionBar", HUD .. "HostileTargetingActionBar",
+        "GamepadBagBar", "GamepadPersistentInputLegend", "GamepadGroupTargetingFrame",
+        "PlayerFrame", "TargetFrame", "FocusFrame", "PartyFrame", "CompactPartyFrame", "CompactRaidFrameContainer",
+        "PlayerCastingBarFrame", "ChatFrame1", "MinimapCluster", "BuffFrame", "ObjectiveTrackerFrame",
+        "MainStatusTrackingBarContainer", "ClickLegendPanel", "IronbarkBagFrame",
+    }
+    for _, n in ipairs(RECTS) do
+        local f = _G[n]
+        if f then
+            add("rect %s: %s shown=%s scale=%s", n, Try(function()
+                local l, b, w, h = f:GetRect()
+                return ("%.0f %.0f %.0f %.0f"):format(l, b, w, h)
+            end), Try(function() return f:IsVisible() end), Try(function() return f:GetEffectiveScale() end))
+        end
+    end
+    -- what one HUD action button is drawn from: its textures (atlas / file,
+    -- layer, size, masks) and child frames
+    local anatomy = _G[HUD .. "RightCenteredAnchorRightBarActionButton5"]
+    if anatomy then
+        local okR, regions = pcall(function() return { anatomy:GetRegions() } end)
+        for _, r in ipairs(okR and regions or {}) do
+            add("region %s", Try(function()
+                local key
+                for k, v in pairs(anatomy) do
+                    if v == r then key = k break end
+                end
+                local kind = r:GetObjectType()
+                local art = kind == "Texture" and (r:GetAtlas() or tostring(r:GetTexture())) or (r.GetText and r:GetText()) or ""
+                local masks = kind == "Texture" and r.GetNumMaskTextures and r:GetNumMaskTextures() or 0
+                return ("%s key=%s %s layer=%s %.0fx%.0f masks=%s shown=%s"):format(kind, tostring(key), tostring(art),
+                    tostring(r:GetDrawLayer()), r:GetWidth() or 0, r:GetHeight() or 0, tostring(masks), tostring(r:IsShown()))
+            end))
+        end
+        local okC, kids = pcall(function() return { anatomy:GetChildren() } end)
+        for _, c in ipairs(okC and kids or {}) do
+            add("child %s", Try(function()
+                local key
+                for k, v in pairs(anatomy) do
+                    if v == c then key = k break end
+                end
+                return ("%s key=%s %.0fx%.0f shown=%s"):format(c:GetObjectType(), tostring(key), c:GetWidth() or 0,
+                    c:GetHeight() or 0, tostring(c:IsShown()))
+            end))
+        end
+        add("button size %s", Try(function() return ("%.0fx%.0f"):format(anatomy:GetSize()) end))
     end
 
     ns.db.padDump = out
