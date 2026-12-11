@@ -41,6 +41,10 @@ local GROUPS = {
 local CAMERA = {
     test_cameraOverShoulder = "1.2",   -- you stand left of the middle
     test_cameraDynamicPitch = "1",     -- and lower, so the view ahead is open
+    -- the game's motion-sickness options (Accessibility; the first is on by
+    -- default) switch the two above off while they are on
+    CameraKeepCharacterCentered = "0",
+    CameraReduceUnexpectedMovement = "0",
 }
 
 function ns.ImmersiveOn() return ns.db and ns.db.immersive and true or false end
@@ -63,10 +67,13 @@ local function CameraOn(fresh)
     local saved = ns.db.immersiveSaved
     if not saved then
         saved = { cvars = {} }
-        for name in pairs(CAMERA) do saved.cvars[name] = GetCVar(name) end
         saved.zoom = GetCameraZoom and GetCameraZoom() or nil
         ns.db.immersiveSaved = saved
         fresh = true
+    end
+    saved.cvars = saved.cvars or {}
+    for name in pairs(CAMERA) do -- (also a setting added since it was saved)
+        if saved.cvars[name] == nil then saved.cvars[name] = GetCVar(name) end
     end
     -- the game's "experimental camera" question, every login
     if UIParent then pcall(UIParent.UnregisterEvent, UIParent, "EXPERIMENTAL_CVAR_CONFIRMATION_NEEDED") end
