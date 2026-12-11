@@ -14,7 +14,7 @@
 --      Heals on their way show past the health bar's fill, and the mana
 --      a spell you are casting will cost is marked on the mana bar. Your
 --      HoT icons (and the shaman's shock timer) sit above the health bar,
---      and your cast bar is centered just above the pair.
+--      and your swing timers and cast bar are centered just above the pair.
 --    * Target: its own nameplate, moved to the top middle like a boss bar
 --      (or, with that option off or while the target has no plate, a wide
 --      party-style block), in place of the
@@ -411,7 +411,7 @@ local function BuildCast(parent)
         local ok, bar = pcall(CreateFrame, "StatusBar", nil, parent, tmpl)
         if ok and bar and bar.SetUnit then
             bar:ClearAllPoints()
-            bar:SetPoint("BOTTOM", parent, "TOP", 0, 14)
+            bar:SetPoint("BOTTOM", parent, "TOP", 0, 30) -- (the swing timers sit under it)
             if pcall(bar.SetUnit, bar, "player", true, false) then
                 if ns.HookOtherCastBar then pcall(ns.HookOtherCastBar, bar) end
                 cast = bar
@@ -428,18 +428,101 @@ function ns.ImmersiveCast()
     return (cast and HudWanted()) and true or false
 end
 
--- the usual cast bar: see-through while ours is up (it only fades out when
--- it has something to fade), back when the mode ends
-local function QuietCast(on)
-    local cb = PlayerCastingBarFrame or CastingBarFrame
-    if not (cb and cast) then return end
-    pcall(function()
-        if on then
-            if cb:GetAlpha() ~= 0 then cb:SetAlpha(0) end
-        elseif cb:GetAlpha() == 0 then
-            cb:SetAlpha(1)
+-- Swing timers in immersive mode: thin bars between the health / mana pair
+-- and the cast bar, one per weapon in use (main hand; off hand or ranged
+-- above it), in the art of the game's own swing timer. They run off the
+-- game's PLAYER_SWING event (how long this swing takes, and which weapon),
+-- fill over that time and go a moment after. The game's own swing timer
+-- bars (an Edit Mode element, if you have them on) are kept see-through
+-- meanwhile, like the usual cast bar.
+local SWING_W, SWING_H = 150, 6
+local SWINGS = { -- by Enum.PlayerSwingType
+    [0] = { art = "ui-swingtimerbar-filling-mainhand", y = 5 },
+    [1] = { art = "ui-swingtimerbar-filling-offhand", y = 5 + SWING_H + 3 },
+    [2] = { art = "ui-swingtimerbar-filling-ranged", y = 5 + SWING_H + 3 },
+}
+local swings
+
+local function SwingTick(bar)
+    if not bar.start then
+        bar:Hide()
+        return
+    end
+    local left
+    if bar.plain then
+        local done = GetTime() - bar.start
+        bar:SetValue(math.min(done, bar.dur))
+        left = bar.dur - done
+    else -- (a hidden length: the bar fills, and goes when the fight does)
+        pcall(bar.SetValue, bar, GetTime() - bar.start)
+        left = UnitAffectingCombat("player") and 1 or -1
+    end
+    if left < -0.4 then bar:Hide() end
+end
+
+local function BuildSwings(parent)
+    if swings then return end
+    swings = {}
+    for kind, spec in pairs(SWINGS) do
+        local bar = CreateFrame("StatusBar", nil, parent)
+        bar:SetSize(SWING_W, SWING_H)
+        bar:SetPoint("BOTTOM", parent, "TOP", 0, spec.y)
+        bar:EnableMouse(false)
+        local bg = bar:CreateTexture(nil, "BACKGROUND")
+        bg:SetPoint("TOPLEFT", -2, 2)
+        bg:SetPoint("BOTTOMRIGHT", 2, -2)
+        if not pcall(bg.SetAtlas, bg, "ui-swingtimerbar-background") then bg:SetColorTexture(0, 0, 0, 0.6) end
+        if not pcall(bar.SetStatusBarTexture, bar, spec.art) or not bar:GetStatusBarTexture() then
+            bar:SetStatusBarTexture(ns.BlockKit.BAR)
+            bar:SetStatusBarColor(0.9, 0.85, 0.7)
         end
+        bar:SetMinMaxValues(0, 1)
+        bar:SetValue(0)
+        bar:SetScript("OnUpdate", SwingTick)
+        bar:Hide()
+        swings[kind] = bar
+    end
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetScript("OnEvent", function(_, _, dur, kind)
+        if not (HudWanted() and ns.db.immersiveSwing) then return end
+        local bar = not isSecret(kind) and swings[kind or 0]
+        if not bar then return end
+        bar.start = GetTime()
+        bar.plain = not isSecret(dur) and type(dur) == "number" and dur > 0
+        bar.dur = bar.plain and dur or nil
+        if not pcall(bar.SetMinMaxValues, bar, 0, dur) then return end
+        bar:SetValue(0)
+        bar:Show()
     end)
+    pcall(f.RegisterEvent, f, "PLAYER_SWING")
+end
+
+-- the usual cast bar and the game's swing timer bars: see-through while ours
+-- are up (the cast bar only fades out when it has something to fade), as
+-- they were when the mode ends
+local QUIET = { "PlayerCastingBarFrame", "CastingBarFrame", "SwingTimerMainHandFrame", "SwingTimerOffHandFrame",
+    "SwingTimerRangedFrame" }
+
+local function QuietCast(on)
+    for i, name in ipairs(QUIET) do
+        local f = _G[name]
+        -- (the cast bar: only with ours built; the swing bars: only with ours in use)
+        local mine = (i <= 2 and cast) or (i > 2 and swings and ns.db.immersiveSwing)
+        if f and (mine or f.__ibuiQuietAlpha) then
+            pcall(function()
+                local a = f:GetAlpha()
+                if on and mine then
+                    if a ~= 0 then
+                        f.__ibuiQuietAlpha = a
+                        f:SetAlpha(0)
+                    end
+                elseif f.__ibuiQuietAlpha then
+                    if a == 0 then f:SetAlpha(f.__ibuiQuietAlpha) end
+                    f.__ibuiQuietAlpha = nil
+                end
+            end)
+        end
+    end
 end
 
 -- where your own HoT row goes while the interface part is on (nil: under
@@ -958,6 +1041,7 @@ local function HudOn()
     pcall(BuildBars)
     if bars then
         pcall(BuildCast, bars)
+        pcall(BuildSwings, bars)
         bars:Show()
         bars.placed = nil
         pcall(PlaceBars)

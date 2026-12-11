@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Immersive mode: swing timers, thin bars between the health / mana pair and
+  the cast bar (Options > Immersive mode > Swing timers).
 - Immersive mode: health and mana bars as tall as the target plate's health
   bar; your cast bar sits centered just above them (its own bar for this
   mode; the usual one is hidden meanwhile).
