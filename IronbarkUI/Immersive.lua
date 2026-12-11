@@ -30,8 +30,9 @@ local LINGER = 4          -- seconds a group stays after its reason is gone
 local FADE_IN, FADE_OUT = 0.15, 0.6
 local ZOOM = 6            -- camera distance in immersive mode (yards)
 local BARS = "IronbarkImmersiveBars"
-local BAR_H, BAR_GAP = 14, 44 -- the bars' height; the space between them (their numbers sit in it)
+local BAR_H, BAR_GAP = 22, 56 -- the bars' height; the space between them (their numbers sit in it)
 local Abbrev = AbbreviateNumbers or function(v) return v end
+local TARGET_W, TARGET_H = 560, 26 -- the target's bar at the top middle
 
 -- wake: the reason (see Engaged) a group shows without the mouse;
 -- never: not under the mouse either; linger: its own time to stay
@@ -164,11 +165,11 @@ local function NewBar(parent)
     bg:SetColorTexture(0.06, 0.05, 0.03, 0.9)
     local edge = CreateFrame("Frame", nil, bar, BackdropTemplateMixin and "BackdropTemplate" or nil)
     edge:EnableMouse(false)
-    edge:SetPoint("TOPLEFT", -3, 3)
-    edge:SetPoint("BOTTOMRIGHT", 3, -3)
+    edge:SetPoint("TOPLEFT", -4, 4)
+    edge:SetPoint("BOTTOMRIGHT", 4, -4)
     edge:SetFrameLevel(bar:GetFrameLevel() + 2)
     if edge.SetBackdrop and K.ROUND then
-        edge:SetBackdrop({ edgeFile = K.ROUND, edgeSize = 10 })
+        edge:SetBackdrop({ edgeFile = K.ROUND, edgeSize = 14 })
         edge:SetBackdropBorderColor(BRONZE[1], BRONZE[2], BRONZE[3])
     end
     bar.edge = edge
@@ -203,12 +204,12 @@ local function PlaceBars()
     bars.placed = key
     bars:ClearAllPoints()
     if ok and w then
-        bars:SetPoint("BOTTOM", bar, "TOP", 0, 10)
+        bars:SetPoint("BOTTOM", bar, "TOP", 0, 14)
     else
         w = 520
         bars:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, UIParent:GetHeight() * 0.24)
     end
-    w = math.max(300, w)
+    w = math.max(420, w * 1.15) -- a little past the row's ends
     bars:SetSize(w, BAR_H)
     local each = (w - BAR_GAP) / 2
     bars.health:SetSize(each, BAR_H)
@@ -258,14 +259,14 @@ local function BuildBars()
         if reverse and bar.SetReverseFill then bar:SetReverseFill(true) end
         bar.text = bar.edge:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         local font = bar.text:GetFont()
-        if font then bar.text:SetFont(font, 10, "OUTLINE") end
+        if font then bar.text:SetFont(font, 13, "OUTLINE") end
         return bar
     end
     -- health fills toward the middle from the left, mana from the right;
     -- each number sits at its bar's inner end
     f.health, f.power = Bar("LEFT"), Bar("RIGHT", true)
-    f.health.text:SetPoint("LEFT", f.health, "RIGHT", 5, 0)
-    f.power.text:SetPoint("RIGHT", f.power, "LEFT", -5, 0)
+    f.health.text:SetPoint("LEFT", f.health, "RIGHT", 7, 0)
+    f.power.text:SetPoint("RIGHT", f.power, "LEFT", -7, 0)
 
     f:SetScript("OnEvent", UpdateBars)
     for _, e in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT",
@@ -293,26 +294,26 @@ local function UpdateTarget()
     end
     f:Show()
     local hb = f.health
-    if PlayerFrame and PlayerFrame.healthbar then CopyFill(hb, PlayerFrame.healthbar) end -- the same fill as yours
-    pcall(function()
-        hb:SetMinMaxValues(0, UnitHealthMax("target"))
-        hb:SetValue(UnitHealth("target"))
-    end)
-    -- players in class colors, everyone else in the game's hostile / neutral /
-    -- friendly color (as on their nameplate); grey once dead
-    local okP, isPlayer = pcall(UnitIsPlayer, "target")
-    local okD, dead = pcall(UnitIsDeadOrGhost, "target")
-    local cc
-    if okP and not isSecret(isPlayer) and isPlayer then
-        local ok, _, token = pcall(UnitClass, "target")
-        if ok and token and not isSecret(token) then cc = RAID_CLASS_COLORS and RAID_CLASS_COLORS[token] end
-    end
-    if okD and not isSecret(dead) and dead then
-        hb:SetStatusBarColor(0.5, 0.5, 0.5)
-    elseif cc then
-        hb:SetStatusBarColor(cc.r, cc.g, cc.b)
-    elseif not pcall(function() hb:SetStatusBarColor(UnitSelectionColor("target")) end) then
-        hb:SetStatusBarColor(0.9, 0.1, 0.1)
+    -- drawn as on the game's own target frame: its bar's texture and color
+    -- (hostile / friendly, or the class with class colors on). Where that
+    -- can't be read: your own bar's texture, colored here.
+    local own = TargetFrame and TargetFrame.healthbar
+    if not (own and CopyFill(hb, own, true)) then
+        if PlayerFrame and PlayerFrame.healthbar then CopyFill(hb, PlayerFrame.healthbar) end
+        local okP, isPlayer = pcall(UnitIsPlayer, "target")
+        local okD, dead = pcall(UnitIsDeadOrGhost, "target")
+        local cc
+        if okP and not isSecret(isPlayer) and isPlayer then
+            local ok, _, token = pcall(UnitClass, "target")
+            if ok and token and not isSecret(token) then cc = RAID_CLASS_COLORS and RAID_CLASS_COLORS[token] end
+        end
+        if okD and not isSecret(dead) and dead then
+            hb:SetStatusBarColor(0.5, 0.5, 0.5)
+        elseif cc then
+            hb:SetStatusBarColor(cc.r, cc.g, cc.b)
+        elseif not pcall(function() hb:SetStatusBarColor(UnitSelectionColor("target")) end) then
+            hb:SetStatusBarColor(0.9, 0.1, 0.1)
+        end
     end
     -- "Mottled Boar", its level after it in the difficulty color
     pcall(f.name.SetText, f.name, UnitName("target"))
@@ -334,19 +335,21 @@ local function BuildTarget()
     if targetBar then return end
     local f = CreateFrame("Frame", "IronbarkImmersiveTarget", UIParent)
     f:SetFrameStrata("LOW")
-    f:SetSize(420, 14)
-    f:SetPoint("TOP", UIParent, "TOP", 0, -56)
+    f:SetSize(TARGET_W, TARGET_H)
+    f:SetPoint("TOP", UIParent, "TOP", 0, -64)
     f:EnableMouse(false)
     local hb = NewBar(f)
     hb:SetAllPoints()
     f.health = hb
     f.name = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    f.name:SetPoint("BOTTOM", f, "TOP", 0, 5)
+    local nameFont = f.name:GetFont()
+    if nameFont then f.name:SetFont(nameFont, 18, "OUTLINE") end
+    f.name:SetPoint("BOTTOM", f, "TOP", 0, 8)
     f.level = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     f.level:SetPoint("LEFT", f.name, "RIGHT", 6, 0)
     f.percent = hb.edge:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     local font = f.percent:GetFont()
-    if font then f.percent:SetFont(font, 10, "OUTLINE") end
+    if font then f.percent:SetFont(font, 13, "OUTLINE") end
     f.percent:SetPoint("CENTER")
 
     f:SetScript("OnEvent", UpdateTarget)
