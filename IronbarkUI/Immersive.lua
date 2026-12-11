@@ -5,11 +5,12 @@
 --  shoulder and almost nothing stays at the screen's edges.
 --    * Camera: the game's own over-the-shoulder camera settings, and a closer
 --      zoom. What they were before is saved and put back on leaving.
---    * Your health and mana: two thin curved bars beside your character
---      (health left, mana right, like a pair of brackets, filling from the
---      bottom), shown in combat, with a target, or while either isn't full.
+--    * Your health and mana: the game's own Personal Resource Display,
+--      switched on and set under your character's feet; shown in combat,
+--      with a target, or while either isn't full. (Where the game doesn't
+--      offer it: two thin curved bars beside your character instead.)
 --      Your own frame and the target frame are hidden: the target has its
---      nameplate. /ibui immersive move: drag the arcs onto your character.
+--      nameplate. /ibui immersive move: drag them to where your character stands.
 --    * Action bars (and the controller HUD): in combat, while dragging a
 --      spell, or under the mouse.
 --    * Micro menu, bags, XP bar, buffs, minimap, quest tracker: under the
@@ -34,6 +35,7 @@ local ARC_ASPECT = 64 / 512 -- the textures' shape (tools/make-ring-textures.py)
 local MEDIA = "Interface\\AddOns\\IronbarkUI\\Media\\"
 local SMOOTH = Enum and Enum.StatusBarInterpolation and Enum.StatusBarInterpolation.ExponentialEaseOut
 local ARCS = "IronbarkImmersiveArcs"
+local PRD = "PersonalResourceDisplayFrame" -- the game's own health / power bars for yourself
 
 -- wake: the reason (see Engaged) a group shows without the mouse;
 -- arcs: also while health or mana isn't full; never: not under the mouse
@@ -49,7 +51,7 @@ local GROUPS = {
         "PlayerFrame", "IronbarkUISelfCircle", "IronbarkUIPet", "IronbarkShockCooldown",
         "TargetFrame", "IronbarkUITargetCircle", "IronbarkUIToT",
     } },
-    { arcs = true, wake = "engaged", never = true, frames = { ARCS } },
+    { arcs = true, wake = "engaged", never = true, frames = { ARCS, PRD } },
     { frames = { "MinimapCluster", "IronbarkMinimapFlyout" } },
     { frames = { "IronbarkQuestTracker", "IronbarkQuestItems", "ObjectiveTrackerFrame" } },
 }
@@ -112,20 +114,28 @@ local function CameraOff()
 end
 
 -------------------------------------------------------------------------------
---  Enemy nameplates: the target frame is hidden, so they have to be on.
---  (A nameplate setting can't change in combat: it waits for the fight's end.)
+--  Game settings the interface part needs: enemy nameplates (the target
+--  frame is hidden) and the Personal Resource Display. What they were is
+--  saved and put back. (They can't change in combat: that waits for its end.)
 -------------------------------------------------------------------------------
-local function Nameplates()
+local HUD_CVARS = { nameplateShowEnemies = "1", nameplateShowSelf = "1" }
+
+local function HudCVars()
     ns.RunOutOfCombat("immersivePlates", function()
+        local saved = ns.db.immersivePlates
+        if type(saved) == "string" then saved = { nameplateShowEnemies = saved } end -- as first saved
         if ns.ImmersiveOn() and ns.db.immersiveHud then
-            if ns.db.immersivePlates == nil then
-                local cur = GetCVar("nameplateShowEnemies")
-                if cur == nil then return end
-                ns.db.immersivePlates = cur
+            saved = saved or {}
+            for name, value in pairs(HUD_CVARS) do
+                local cur = GetCVar(name)
+                if cur ~= nil then
+                    if saved[name] == nil then saved[name] = cur end
+                    pcall(SetCVar, name, value)
+                end
             end
-            pcall(SetCVar, "nameplateShowEnemies", "1")
-        elseif ns.db.immersivePlates ~= nil then
-            pcall(SetCVar, "nameplateShowEnemies", ns.db.immersivePlates)
+            ns.db.immersivePlates = saved
+        elseif saved then
+            for name, value in pairs(saved) do pcall(SetCVar, name, value) end
             ns.db.immersivePlates = nil
         end
     end)
@@ -180,6 +190,64 @@ local function PlaceArcs()
         bar:SetSize(w, tall)
         bar.back:SetSize(w, tall)
     end
+end
+
+-- The game's own display, when this client offers it: it takes the arcs'
+-- place, under the spot worked out for your character. Its own anchors are
+-- kept and put back on leaving (and left alone while Edit Mode is open).
+local prdLive, prdPoints
+
+local function PrdOffered()
+    local f = _G[PRD]
+    if not f then return false end
+    local rules = C_GameRules and C_GameRules.IsPersonalResourceDisplayEnabled
+    if rules then
+        local ok, on = pcall(rules)
+        return ok and on and true or false
+    end
+    return GetCVar("nameplateShowSelf") == "1"
+end
+
+local function RestorePrd()
+    local f = _G[PRD]
+    if not (f and prdPoints) then return end
+    if f:IsProtected() and InCombatLockdown() then return ns.RunOutOfCombat("immersivePrd", RestorePrd) end
+    f:ClearAllPoints()
+    for _, p in ipairs(prdPoints) do f:SetPoint(p[1], p[2], p[3], p[4], p[5]) end
+    prdPoints = nil
+end
+
+local function PlacePrd()
+    local f = _G[PRD]
+    if not (f and arcs and prdLive) then return end
+    if EditModeManagerFrame and EditModeManagerFrame:IsShown() then return end
+    if f:IsProtected() and InCombatLockdown() then return end
+    if f:GetNumPoints() == 1 and select(2, f:GetPoint(1)) == arcs then return end
+    if not prdPoints then
+        prdPoints = {}
+        for i = 1, f:GetNumPoints() do prdPoints[i] = { f:GetPoint(i) } end
+    end
+    f:ClearAllPoints()
+    f:SetPoint("TOP", arcs, "BOTTOM", 0, -4)
+end
+
+-- our own bars step aside while the game's display is in use
+local function UseArcs(on)
+    if not arcs or arcs.barsOn == on then return end
+    arcs.barsOn = on
+    for _, r in ipairs({ arcs.healthBar, arcs.healthBar.back, arcs.powerBar, arcs.powerBar.back, arcs.health, arcs.power }) do
+        r:SetShown(on)
+    end
+end
+
+local function UpdatePrd()
+    local live = PrdOffered()
+    if live ~= prdLive then
+        prdLive = live
+        if not live then RestorePrd() end
+    end
+    UseArcs(not live)
+    pcall(PlacePrd)
 end
 
 -- a bar takes the game's values as they are, hidden ones too; eased when
@@ -243,8 +311,12 @@ local function BuildArcs()
     -- /ibui immersive move
     f.hint = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     f.hint:SetPoint("BOTTOM", f, "TOP", 0, 6)
-    f.hint:SetText("Drag onto your character\nRight-click: back to the worked-out spot\n/ibui immersive move when done")
+    f.hint:SetText("Drag onto your character (health and mana sit just under this box)\nRight-click: back to the worked-out spot\n/ibui immersive move when done")
     f.hint:Hide()
+    f.box = f:CreateTexture(nil, "BACKGROUND", nil, -8) -- what you drag, while moving
+    f.box:SetAllPoints()
+    f.box:SetColorTexture(1, 0.82, 0, 0.15)
+    f.box:Hide()
     f:SetMovable(true)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", function(self) if moving then self:StartMoving() end end)
@@ -281,12 +353,13 @@ function ns.ImmersiveMove()
     moving = not moving
     arcs:EnableMouse(moving)
     arcs.hint:SetShown(moving)
+    arcs.box:SetShown(moving)
     if moving then
-        ns.Print("Drag the arcs onto your character. /ibui immersive move again when done.")
+        ns.Print("Drag the box onto your character; your health and mana sit just under it. /ibui immersive move again when done.")
     else
         arcs.x = nil
         PlaceArcs()
-        ns.Print("Arcs locked.")
+        ns.Print("Locked.")
     end
 end
 
@@ -343,6 +416,7 @@ local function Decide()
         Paint(g) -- also puts back an alpha the game reset
     end
     pcall(PlaceArcs) -- follows the zoom
+    pcall(UpdatePrd)
 end
 
 local driver = CreateFrame("Frame")
@@ -379,13 +453,13 @@ local function HudOn()
         pcall(PlaceArcs)
         UpdateArcs()
     end
-    Nameplates()
+    HudCVars()
     driver:SetScript("OnUpdate", OnUpdate)
     if ns.SetChatHidden and ns.db.chatPolish and not ns.db.chatHidden then ns.SetChatHidden(true, true) end
 end
 
 local function HudOff()
-    Nameplates()
+    HudCVars()
     if not driver:GetScript("OnUpdate") then return end
     driver:SetScript("OnUpdate", nil)
     for _, g in ipairs(GROUPS) do
@@ -396,8 +470,11 @@ local function HudOff()
         moving = false
         arcs:EnableMouse(false)
         arcs.hint:Hide()
+        arcs.box:Hide()
         arcs:Hide()
     end
+    prdLive = nil
+    pcall(RestorePrd)
     if ns.ChatActivity and ns.db.chatPolish then ns.ChatActivity() end -- chat back, on its usual timer
     if ns.QuestHover then ns.QuestHover() end                          -- the tracker's own fade takes over
 end

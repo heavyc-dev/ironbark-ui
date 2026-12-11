@@ -88,7 +88,7 @@ ns.defaults = {
     questItems        = true,     -- a use button beside quests whose item you use
     immersive         = false,    -- immersive mode is on (Immersive.lua; /ibui immersive)
     immersiveCamera   = true,     -- ...moves the camera in over your shoulder
-    immersiveHud      = true,     -- ...health / mana arcs by your character; bars, minimap, quests, chat only when needed
+    immersiveHud      = true,     -- ...health / mana under your character; bars, minimap, quests, chat only when needed
     welcomed          = false,    -- welcome popup answered
 }
 
@@ -293,7 +293,7 @@ local HELP = {
     { "/ibui keybinds [undo]", "1-5 Q E R F Z X Tab, Shift and Ctrl rows" },
     { "/ibui controller [undo]", "your class's controller (gamepad HUD) layout" },
     { "/ibui immersive", "over-the-shoulder camera, interface only when needed; again to leave" },
-    { "/ibui immersive move", "drag the health / mana arcs onto your character; again to lock" },
+    { "/ibui immersive move", "drag your health / mana display to where your character stands; again to lock" },
     { "/ibui chatsetup [undo]", "chat tabs: General, Combat Log, Social, World, Loot" },
     { "/ibui copy", "list the current chat tab's recent messages; pick some, Ctrl+C" },
     { "/ibui meters", "show / hide the meters now" },

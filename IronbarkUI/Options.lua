@@ -295,7 +295,7 @@ local function Build()
         "In immersive mode the camera zooms in and moves to one side, with you standing lower left of the middle (the game's own action camera; its motion-sickness options \"Keep Character Centered\" and \"Reduce Camera Motion\" are switched off meanwhile). Your zoom and camera settings are saved and put back when you leave.",
         function() ns.RefreshImmersive() end)
     Checkbox("immersiveHud", "Interface only when needed",
-        "In immersive mode your health and mana are two thin arcs beside your character (in combat, with a target, or while either isn't full), and your own frame and the target frame are hidden: the target has its nameplate. Action bars show in combat or under your mouse; the micro menu, bags, XP bar, buffs, minimap and quest tracker under your mouse only; chat hides until someone talks or you hover it. Party and raid frames stay. /ibui immersive move lets you drag the arcs onto your character.",
+        "In immersive mode your health and mana are the game's own Personal Resource Display, set under your character's feet (in combat, with a target, or while either isn't full), and your own frame and the target frame are hidden: the target has its nameplate. Action bars show in combat or under your mouse; the micro menu, bags, XP bar, buffs, minimap and quest tracker under your mouse only; chat hides until someone talks or you hover it. Party and raid frames stay. /ibui immersive move lets you drag them to where your character stands.",
         function() ns.RefreshImmersive() end)
 
     Page("Minimap & meters")
