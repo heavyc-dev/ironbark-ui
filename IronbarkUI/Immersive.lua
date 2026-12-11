@@ -31,7 +31,7 @@ local VIEW = 0.55         -- half the view's height, in yards per yard of camera
 local ARC_TALL = 2.3      -- the arcs' height, in yards at the character
 local ARC_APART = 2.1     -- from one arc to the other
 local ARC_ASPECT = 64 / 512 -- the textures' shape (tools/make-ring-textures.py)
-local MEDIA = "Interface\AddOns\IronbarkUI\Media\\"
+local MEDIA = "Interface\\AddOns\\IronbarkUI\\Media\\"
 local SMOOTH = Enum and Enum.StatusBarInterpolation and Enum.StatusBarInterpolation.ExponentialEaseOut
 local ARCS = "IronbarkImmersiveArcs"
 
