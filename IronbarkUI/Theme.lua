@@ -205,7 +205,7 @@ end
 local function UpdateGhost()
     local bar = PlayerCastingBarFrame or CastingBarFrame
     if not bar then return end
-    if ns.db.castBarAlways then
+    if ns.db.castBarAlways and not (ns.ImmersiveCast and ns.ImmersiveCast()) then
         local ok, err = pcall(BuildGhost, bar)
         if not ok then ns.castGhostError = tostring(err) end
         if ghost then ghost:SetShown(not bar:IsVisible()) end

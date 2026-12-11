@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Immersive mode: health and mana bars as tall as the target plate's health
+  bar; your cast bar sits centered just above them (its own bar for this
+  mode; the usual one is hidden meanwhile).
 - Quest icons on nameplates: a sword beside the plate of something a quest
   still needs killed, a bag for something to loot from (Options > Quests).
 - Immersive mode: a target with no nameplate to move (an ally, or out of

@@ -13,7 +13,8 @@
 --      backing and font), to match the target's plate at the top.
 --      Heals on their way show past the health bar's fill, and the mana
 --      a spell you are casting will cost is marked on the mana bar. Your
---      HoT icons (and the shaman's shock timer) sit above the health bar.
+--      HoT icons (and the shaman's shock timer) sit above the health bar,
+--      and your cast bar is centered just above the pair.
 --    * Target: its own nameplate, moved to the top middle like a boss bar
 --      (or, with that option off or while the target has no plate, a wide
 --      party-style block), in place of the
@@ -177,6 +178,15 @@ end
 -- One bar, drawn like a nameplate's health bar where the client has that
 -- art (so your bars match the target's plate at the top); else by the code
 -- that draws the party blocks. Returns the status bar; bar.block is its frame.
+local PlateScale -- (below, with the target's plate)
+
+-- how tall the health bar of the target's plate at the top is on screen, in
+-- interface units: your own bars are made the same (nil: can't be told)
+local function PlateBarHeight()
+    local ok, h = pcall(function() return NamePlateSetupOptions.healthBarHeight * PlateScale() end)
+    if ok and type(h) == "number" and h >= 6 and h <= 60 then return h end
+end
+
 local PLATE_BAR, PLATE_BG = "UI-HUD-CoolDownManager-Bar", "UI-HUD-CoolDownManager-Bar-BG"
 
 -- the game's nameplate art is in this client
@@ -352,7 +362,8 @@ local function PlaceBars()
     if not bars then return end
     local bar = MainActionBar or MainMenuBar
     local ok, w = pcall(function() return bar and bar:IsShown() and bar:GetWidth() end)
-    local key = (ok and w) and ("bar" .. math.floor(w)) or "free"
+    local tall = PlateBarHeight() or BAR_H
+    local key = ((ok and w) and ("bar" .. math.floor(w)) or "free") .. ":" .. math.floor(tall * 10)
     if bars.placed == key then return end
     bars.placed = key
     bars:ClearAllPoints()
@@ -363,11 +374,14 @@ local function PlaceBars()
         bars:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, UIParent:GetHeight() * 0.24)
     end
     w = math.max(420, w * 1.15) -- a little past the row's ends
-    local h = BAR_H + 2 * ONE.edge
+    local h = tall + 2 * ONE.edge
     bars:SetSize(w, h)
     local each = (w - BAR_GAP) / 2
     bars.health.block:SetSize(each, h)
     bars.power.block:SetSize(each, h)
+    for _, b in ipairs({ bars.health, bars.power }) do -- numbers sized to the bar, as on a plate
+        if b.plateArt then pcall(b.text.SetTextHeight, b.text, math.max(9, tall * 0.7)) end
+    end
     if ns.PlaceHots then C_Timer.After(0, ns.PlaceHots) end -- the HoT row follows
 end
 
@@ -381,6 +395,51 @@ local function CostOf(spellID)
     for _, c in ipairs(costs or {}) do
         if not isSecret(c.type) and c.type == pType then return c.cost end
     end
+end
+
+-- Your cast bar in immersive mode: one of the game's own cast bars, made
+-- for this mode and shown for "player", centered just above the health /
+-- mana pair, so a cast reads in the same strip as everything else. The usual
+-- cast bar stays where the layout has it (your own and the target's frame
+-- hang from it) and is kept see-through meanwhile.
+local cast
+
+local function BuildCast(parent)
+    if cast ~= nil then return cast end
+    cast = false
+    for _, tmpl in ipairs({ "CastingBarFrameTemplate", "SmallCastingBarFrameTemplate" }) do
+        local ok, bar = pcall(CreateFrame, "StatusBar", nil, parent, tmpl)
+        if ok and bar and bar.SetUnit then
+            bar:ClearAllPoints()
+            bar:SetPoint("BOTTOM", parent, "TOP", 0, 14)
+            if pcall(bar.SetUnit, bar, "player", true, false) then
+                if ns.HookOtherCastBar then pcall(ns.HookOtherCastBar, bar) end
+                cast = bar
+                break
+            end
+            bar:Hide()
+        end
+    end
+    return cast
+end
+
+-- the mode's own cast bar is in use (Theme.lua: no "always shown" outline then)
+function ns.ImmersiveCast()
+    return (cast and HudWanted()) and true or false
+end
+
+-- the usual cast bar: see-through while ours is up (it only fades out when
+-- it has something to fade), back when the mode ends
+local function QuietCast(on)
+    local cb = PlayerCastingBarFrame or CastingBarFrame
+    if not (cb and cast) then return end
+    pcall(function()
+        if on then
+            if cb:GetAlpha() ~= 0 then cb:SetAlpha(0) end
+        elseif cb:GetAlpha() == 0 then
+            cb:SetAlpha(1)
+        end
+    end)
 end
 
 -- where your own HoT row goes while the interface part is on (nil: under
@@ -479,7 +538,7 @@ local holder, held, plateWhy
 -- Plates in the world aren't sized by the interface scale: they sit on the
 -- world frame, times the game's nameplate scale settings (the selected
 -- target's included). The holder is scaled to come out the same on screen.
-local function PlateScale()
+PlateScale = function()
     local function CV(name) return tonumber(GetCVar(name)) or 1 end
     local world = WorldFrame and WorldFrame.GetEffectiveScale and WorldFrame:GetEffectiveScale() or 1
     local ui = UIParent.GetEffectiveScale and UIParent:GetEffectiveScale() or 1
@@ -831,7 +890,11 @@ local function Engaged()
     local drag = GetCursorInfo() ~= nil or (book and book:IsShown()) or false
     local combat = InCombatLockdown() or UnitAffectingCombat("player")
     local okLow, low = pcall(NotFull)
-    local engaged = drag or combat or (UnitExists("target") and not UnitIsDead("target")) or not okLow or low or false
+    local okC, casting = pcall(function()
+        return (UnitCastingInfo("player")) ~= nil or (UnitChannelInfo("player")) ~= nil
+    end)
+    local engaged = drag or combat or (UnitExists("target") and not UnitIsDead("target")) or not okLow or low
+        or (okC and casting) or false
     reasons.drag, reasons.engaged = drag, engaged
     reasons.shift = drag or (engaged and IsShiftKeyDown()) or false
     reasons.ctrl = drag or (engaged and IsControlKeyDown()) or false
@@ -861,6 +924,7 @@ end
 local driver = CreateFrame("Frame")
 local since = 0
 local function OnUpdate(_, elapsed)
+    QuietCast(true)
     since = since + elapsed
     if since >= 0.1 then
         since = 0
@@ -893,12 +957,14 @@ local function HudOn()
     pcall(UpdateTarget)
     pcall(BuildBars)
     if bars then
+        pcall(BuildCast, bars)
         bars:Show()
         bars.placed = nil
         pcall(PlaceBars)
         UpdateBars()
     end
     driver:SetScript("OnUpdate", OnUpdate)
+    if ns.UpdateCastGhost then pcall(ns.UpdateCastGhost) end
     if ns.SetChatHidden and ns.db.chatPolish and not ns.db.chatHidden then ns.SetChatHidden(true, true) end
 end
 
@@ -912,6 +978,8 @@ local function HudOff()
         Paint(g)
     end
     if bars then bars:Hide() end
+    QuietCast(false)
+    if ns.UpdateCastGhost then pcall(ns.UpdateCastGhost) end
     if ns.PlaceHots then ns.PlaceHots() end -- the HoT row back under your own frame
     if ns.ChatActivity and ns.db.chatPolish then ns.ChatActivity() end -- chat back, on its usual timer
     if ns.QuestHover then ns.QuestHover() end                          -- the tracker's own fade takes over
