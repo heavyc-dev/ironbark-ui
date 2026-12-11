@@ -11,6 +11,8 @@
 --      the left of the middle and mana to the right, in place of your own
 --      frame. They are drawn with your own frame's bars: the same fill
 --      texture and colors, read from it, in the same rounded bronze edge.
+--      Heals on their way show past the health bar's fill, and the mana
+--      a spell you are casting will cost is marked on the mana bar.
 --    * Target: its name over one wide health bar at the top middle, like a
 --      boss bar, in place of the target frame; the target's own nameplate
 --      is hidden (the others stay).
@@ -176,6 +178,56 @@ local function NewBar(parent)
     return bar
 end
 
+-- A second bar riding on a bar's fill edge, on the same scale and clipped to
+-- the bar, so the game's values go in as they are (no sums):
+--   "after": from the fill's end onward (heals on their way; a bar that
+--     fills left to right)
+--   "inside": from the fill's end back into it (what a cast will cost; a
+--     bar that fills right to left)
+local function Rider(bar, how, r, g, b, a)
+    if not bar.clip then
+        bar.clip = CreateFrame("Frame", nil, bar)
+        bar.clip:SetAllPoints()
+        bar.clip:SetClipsChildren(true)
+        bar.clip:EnableMouse(false)
+    end
+    local rider = CreateFrame("StatusBar", nil, bar.clip)
+    if ns.BlockKit and ns.BlockKit.BAR then rider:SetStatusBarTexture(ns.BlockKit.BAR) end
+    rider:SetStatusBarColor(r, g, b, a)
+    rider:SetMinMaxValues(0, 1)
+    rider:SetValue(0)
+    rider:EnableMouse(false)
+    rider:SetFrameLevel(bar:GetFrameLevel() + 1) -- over the fill, under the edge
+    rider.how = how
+    bar:HookScript("OnSizeChanged", function(_, w) rider:SetWidth(w) end)
+    rider:SetWidth(math.max(1, bar:GetWidth() or 1))
+    return rider
+end
+
+-- (again whenever the bar's fill texture is set: the edge to ride on)
+local function AnchorRider(bar, rider)
+    if not rider then return end
+    local fill = bar:GetStatusBarTexture()
+    if not fill then return end
+    local to = rider.how == "after" and "RIGHT" or "LEFT"
+    rider:ClearAllPoints()
+    rider:SetPoint("TOPLEFT", fill, "TOP" .. to, 0, 0)
+    rider:SetPoint("BOTTOMLEFT", fill, "BOTTOM" .. to, 0, 0)
+end
+
+-- heals on their way to a unit, onto its bar's rider
+local function FeedHeal(bar, unit)
+    local rider = bar.heal
+    if not rider then return end
+    local ok = pcall(function()
+        local v = UnitGetIncomingHeals(unit)
+        if not isSecret(v) and type(v) ~= "number" then v = 0 end
+        rider:SetMinMaxValues(0, UnitHealthMax(unit))
+        rider:SetValue(v)
+    end)
+    if not ok then rider:SetValue(0) end
+end
+
 -- the fill of one of your own frame's bars (PlayerFrame.healthbar / manabar)
 -- onto ours: its texture (an atlas or a file) and, with color, its color.
 -- Returns false when it couldn't be read.
@@ -188,6 +240,8 @@ local function CopyFill(bar, from, color)
         if bar.fill ~= want then
             bar.fill = want
             bar:SetStatusBarTexture(want)
+            AnchorRider(bar, bar.heal)
+            AnchorRider(bar, bar.cost)
         end
         if color then bar:SetStatusBarColor(from:GetStatusBarColor()) end
     end)
@@ -216,6 +270,18 @@ local function PlaceBars()
     bars.power:SetSize(each, BAR_H)
 end
 
+-- what the spell you are casting costs of the power your bar shows (it may be
+-- a hidden value; nil: nothing, or it can't be read)
+local castCost
+local function CostOf(spellID)
+    local pType = UnitPowerType("player")
+    if isSecret(pType) then return nil end
+    local costs = C_Spell and C_Spell.GetSpellPowerCost and C_Spell.GetSpellPowerCost(spellID)
+    for _, c in ipairs(costs or {}) do
+        if not isSecret(c.type) and c.type == pType then return c.cost end
+    end
+end
+
 local function UpdateBars()
     if not bars or not bars:IsShown() then return end
     local pType = UnitPowerType("player")
@@ -239,6 +305,14 @@ local function UpdateBars()
         bars.power:SetMinMaxValues(0, UnitPowerMax("player", pType))
         bars.power:SetValue(UnitPower("player", pType))
     end)
+    FeedHeal(bars.health, "player")
+    local cost = bars.power.cost
+    if cost and not pcall(function()
+        cost:SetMinMaxValues(0, UnitPowerMax("player", pType))
+        cost:SetValue(castCost == nil and 0 or castCost)
+    end) then
+        cost:SetValue(0)
+    end
     if not pcall(function() bars.health.text:SetFormattedText("%s", Abbrev(UnitHealth("player"))) end) then
         bars.health.text:SetText("")
     end
@@ -265,12 +339,27 @@ local function BuildBars()
     -- health fills toward the middle from the left, mana from the right;
     -- each number sits at its bar's inner end
     f.health, f.power = Bar("LEFT"), Bar("RIGHT", true)
+    f.health.heal = Rider(f.health, "after", 0.45, 1, 0.6, 0.55)
+    AnchorRider(f.health, f.health.heal)
+    if f.power.SetReverseFill then -- (the cost is marked from the fill's end back into it)
+        f.power.cost = Rider(f.power, "inside", 1, 1, 1, 0.45)
+        AnchorRider(f.power, f.power.cost)
+    end
     f.health.text:SetPoint("LEFT", f.health, "RIGHT", 7, 0)
     f.power.text:SetPoint("RIGHT", f.power, "LEFT", -7, 0)
 
-    f:SetScript("OnEvent", UpdateBars)
+    f:SetScript("OnEvent", function(_, event, _, _, spellID)
+        if event == "UNIT_SPELLCAST_START" then
+            local ok, cost = pcall(CostOf, spellID)
+            castCost = ok and cost or nil
+        elseif event:find("^UNIT_SPELLCAST") then
+            castCost = nil
+        end
+        UpdateBars()
+    end)
     for _, e in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT",
-        "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER" }) do
+        "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER", "UNIT_HEAL_PREDICTION", "UNIT_SPELLCAST_START",
+        "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED" }) do
         pcall(f.RegisterUnitEvent, f, e, "player")
     end
     f:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -315,6 +404,7 @@ local function UpdateTarget()
             hb:SetStatusBarColor(0.9, 0.1, 0.1)
         end
     end
+    FeedHeal(hb, "target")
     -- "Mottled Boar", its level after it in the difficulty color
     pcall(f.name.SetText, f.name, UnitName("target"))
     local okL, lvl = pcall(UnitLevel, "target")
@@ -340,6 +430,8 @@ local function BuildTarget()
     f:EnableMouse(false)
     local hb = NewBar(f)
     hb:SetAllPoints()
+    hb.heal = Rider(hb, "after", 0.45, 1, 0.6, 0.55)
+    AnchorRider(hb, hb.heal)
     f.health = hb
     f.name = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     local nameFont = f.name:GetFont()
@@ -353,7 +445,8 @@ local function BuildTarget()
     f.percent:SetPoint("CENTER")
 
     f:SetScript("OnEvent", UpdateTarget)
-    for _, e in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_NAME_UPDATE", "UNIT_FACTION", "UNIT_LEVEL" }) do
+    for _, e in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_NAME_UPDATE", "UNIT_FACTION", "UNIT_LEVEL",
+        "UNIT_HEAL_PREDICTION" }) do
         pcall(f.RegisterUnitEvent, f, e, "target")
     end
     f:RegisterEvent("PLAYER_TARGET_CHANGED")
