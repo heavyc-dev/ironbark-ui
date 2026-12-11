@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Immersive mode: a gold arrow over your target in the world (Options >
+  Immersive mode > Arrow over your target).
 - Immersive mode: the target at the top is its own nameplate, moved there from over its head, drawn by the
   game's nameplate code (Options > Immersive mode > Target shown as its
   nameplate; off: a wide party-style block). Health and mana are drawn like

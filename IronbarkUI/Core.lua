@@ -90,6 +90,7 @@ ns.defaults = {
     immersiveCamera   = true,     -- ...moves the camera in over your shoulder
     immersiveHud      = true,     -- ...one button row with health / mana above it, small target frame; the rest only when needed
     immersivePlate    = true,     -- ...the target at the top as its own nameplate (off: a party-style block)
+    immersiveMark     = true,     -- ...a gold arrow over your target in the world
     welcomed          = false,    -- welcome popup answered
 }
 

@@ -300,6 +300,9 @@ local function Build()
     Checkbox("immersivePlate", "Target shown as its nameplate",
         "The target's own nameplate is moved from over its head to the top middle, exactly as the game draws it. While the target has no nameplate (too far away, off screen, or nameplates turned off) a wide block like a party member's stands in. Off: always that block.",
         function() ns.RefreshImmersive() end)
+    Checkbox("immersiveMark", "Arrow over your target",
+        "A small gold arrow points down at your target in the world, where its nameplate would be, so you can tell which one it is with the nameplate moved to the top.",
+        function() ns.RefreshImmersive() end)
 
     Page("Minimap & meters")
     Header("Minimap")

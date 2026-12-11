@@ -520,10 +520,44 @@ function ns.PlateStatus()
     end
 end
 
+-- Which one is your target, out in the world: a small gold arrow pointing
+-- down at it, where its nameplate was (the plate's base frame still follows
+-- the unit; the arrow rides on it). No plate, no arrow.
+local marker
+
+local function Mark(on)
+    local ok, base = pcall(function() return on and C_NamePlate.GetNamePlateForUnit("target") or nil end)
+    if not (ok and base) then
+        if marker then marker:Hide() end
+        return
+    end
+    if not marker then
+        marker = CreateFrame("Frame", nil, UIParent)
+        marker:SetSize(30, 30)
+        marker:EnableMouse(false)
+        if marker.SetIgnoreParentAlpha then marker:SetIgnoreParentAlpha(true) end -- (the plate's base is see-through)
+        local t = marker:CreateTexture(nil, "OVERLAY")
+        t:SetAllPoints()
+        t:SetTexture("Interface\\Minimap\\MiniMap-QuestArrow")
+        if t.SetRotation then t:SetRotation(math.pi) end -- the art points up
+        marker.tex = t
+    end
+    if marker.base ~= base then
+        marker.base = base
+        pcall(function()
+            marker:SetParent(base)
+            marker:ClearAllPoints()
+            marker:SetPoint("BOTTOM", base, "BOTTOM", 0, 2)
+        end)
+    end
+    marker:Show()
+end
+
 local function UpdateTarget()
     local f = targetBar
     if not f then return end
     local want = HudWanted() and UnitExists("target")
+    Mark(want and ns.db.immersiveMark)
     if want and ns.db.immersivePlate and ShowPlate() then
         f:Hide()
         return
