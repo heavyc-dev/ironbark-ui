@@ -9,13 +9,15 @@
 --      while that key is held (or under the mouse, or while you drag a spell).
 --    * Your health and mana: two slim bars just above that row, health to
 --      the left of the middle and mana to the right, in place of your own
---      frame. They are drawn with your own frame's bars: the same fill
---      texture and colors, read from it, in the same rounded bronze edge.
+--      frame. They are drawn by the code that draws the party blocks
+--      (PartyBlocks.lua): the game's bar texture, the rounded bronze
+--      outline, the game's bar text font, class-colored health.
 --      Heals on their way show past the health bar's fill, and the mana
 --      a spell you are casting will cost is marked on the mana bar. Your
 --      HoT icons (and the shaman's shock timer) sit above the health bar.
---    * Target: its name over one wide health bar at the top middle, like a
---      boss bar, in place of the target frame; the target's own nameplate
+--    * Target: one wide party-style block at the top middle (name plate
+--      with class crest and level, health, power), like a boss bar, in
+--      place of the target frame; the target's own nameplate
 --      is hidden (the others stay).
 --    * All of those show in combat, with a target, or while health or mana
 --      isn't full, and fade a few seconds later.
