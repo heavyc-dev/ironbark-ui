@@ -34,8 +34,15 @@ local _, ns = ...
 local BASE, GAP = 37, 4 -- the item button template's own size; gap between slots
 local EMPTY_SLOT = "Interface\\PaperDoll\\UI-Backpack-EmptySlot"
 local SECTION_GAP, HEADER_H = 8, 16
-local BACKPACK, LAST_BAG = 0, NUM_BAG_SLOTS or 4
+-- every equipped bag, the reagent bag included (it comes after the four bags)
+local BACKPACK, LAST_BAG = 0, NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4
 local KEYRING = Enum.BagIndex and Enum.BagIndex.Keyring -- WoW Forever has one
+local REAGENT_BAG = Enum.BagIndex and Enum.BagIndex.ReagentBag
+
+-- A bag that takes any item: not a quiver, soul bag... or the reagent bag.
+local function IsNormalBag(bag, family)
+    return family == 0 and bag ~= REAGENT_BAG
+end
 local HEARTHSTONE = 6948
 local GetItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 local HINT_R, HINT_G, HINT_B = 0.56, 0.74, 0.35
@@ -201,7 +208,7 @@ local function SortableSlots(v)
     local list = {}
     for _, bag in ipairs(v.Bags()) do
         local _, family = C_Container.GetContainerNumFreeSlots(bag)
-        if v.isBank or family == 0 then
+        if v.isBank or IsNormalBag(bag, family) then
             for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
                 list[#list + 1] = { bag = bag, slot = slot }
             end
@@ -670,7 +677,7 @@ local function RefreshInner(v)
     for _, bag in ipairs(v.Bags()) do
         local n = C_Container.GetContainerNumSlots(bag) or 0
         local _, bagFamily = C_Container.GetContainerNumFreeSlots(bag)
-        local normal = v.isBank or bagFamily == 0
+        local normal = v.isBank or IsNormalBag(bag, bagFamily)
         if normal then normalSlots = normalSlots + n end
         for slot = 1, n do
             local info = C_Container.GetContainerItemInfo(bag, slot)

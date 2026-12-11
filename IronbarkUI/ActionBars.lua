@@ -604,7 +604,7 @@ local function FindOnBars(kind, name, avoid)
 end
 
 local function BagItemID(name)
-    for bag = 0, NUM_BAG_SLOTS or 4 do
+    for bag = 0, NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4 do
         for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
             local info = C_Container.GetContainerItemInfo(bag, slot)
             if info and info.itemID and C_Item.GetItemNameByID(info.itemID) == name then return info.itemID end
