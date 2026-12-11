@@ -23,6 +23,7 @@ ns.defaults = {
     buffReminders     = true,     -- missing-buff icons on you, party and raid frames
     buffCombat        = true,     -- ...kept up (and clickable) in combat
     hotIcons          = true,     -- your HoTs under the left side of party frames
+    shockCooldown     = true,     -- shaman: shared shock cooldown beside your HoT row
     partyBlocks       = false,    -- raid-style party frames in the native look (PartyBlocks.lua)
     partyBlockScale   = 1,        -- their size next to your own frame's bars (0.9 - 1.1)
     partyShape        = "blocks", -- party frames as "blocks", or circles: "rings" / "split" (PartyRings.lua)

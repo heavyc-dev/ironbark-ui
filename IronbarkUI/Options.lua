@@ -225,8 +225,13 @@ local function Build()
         "Keeps the buff and dispel icons clickable in combat: bright while needed, hidden while not (the game hides auras in combat, so buffs go by what was missing just before the pull; debuffs you can remove are drawn by the game itself on party frames, and sit dim in raids). Their spots are fixed when combat starts, so a hidden spot still casts if you click it.",
         function() if ns.RefreshBuffReminders then ns.RefreshBuffReminders() end end)
     Checkbox("hotIcons", "Your HoTs on your, party and raid frames",
-        "Your heal-over-time spells and shields (Rejuvenation, Regrowth, Renew, Power Word: Shield) under the left side of your own and each teammate's frame (inside the top-right corner of raid frames), with a timer. Updates in combat.",
+        "Your heal-over-time spells and shields (Rejuvenation, Regrowth, Renew, Power Word: Shield; a shaman's Lightning Shield with its charges) under the left side of your own and each teammate's frame (inside the top-right corner of raid frames), with a timer. Updates in combat.",
         function() if ns.RefreshHots then ns.RefreshHots() end end)
+    if select(2, UnitClass("player")) == "SHAMAN" then
+        Checkbox("shockCooldown", "Shock cooldown",
+            "When you cast Earth, Flame or Frost Shock, its icon shows beside Lightning Shield under your frame with the time until you can shock again.",
+            function() if ns.RefreshShock then ns.RefreshShock() end end)
+    end
     Button("Preview buff icons", function() if ns.ToggleBuffTest then ns.ToggleBuffTest() end end,
         "Shows every buff reminder icon on your frames so you can see where they sit. Click again to stop. Same as /ibui buffs test.")
 

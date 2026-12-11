@@ -22,6 +22,7 @@ Merchant.lua
 Loot.lua
 Theme.lua
 Buffs.lua
+Shaman.lua
 Probe.lua
 Nameplates.lua
 Chat.lua
