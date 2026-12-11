@@ -88,7 +88,7 @@ ns.defaults = {
     questItems        = true,     -- a use button beside quests whose item you use
     immersive         = false,    -- immersive mode is on (Immersive.lua; /ibui immersive)
     immersiveCamera   = true,     -- ...moves the camera in over your shoulder
-    immersiveHud      = true,     -- ...health / mana under your character; bars, minimap, quests, chat only when needed
+    immersiveHud      = true,     -- ...one button row with health / mana above it, small target frame; the rest only when needed
     welcomed          = false,    -- welcome popup answered
 }
 
@@ -245,7 +245,7 @@ ev:SetScript("OnEvent", function(_, event, arg1)
         -- settings for features that were removed
         for _, k in ipairs({ "woodFrames", "moonBackplate", "fadeStacks", "castTexture", "chatAltMenu",
             "lStacks", "barGap", "textAlways", "mirrorTarget", "partyAlwaysShow", "partyCentered",
-            "partyStyle", "preset", "debug", "barDump", "padDump", "spellDump",
+            "partyStyle", "preset", "debug", "barDump", "padDump", "spellDump", "immersiveArcX", "immersiveArcY",
             "manaRegenFlow", "manaShow", "manaLabels", "manaPos", "manaPeak", "manaSet" }) do
             IronbarkUIDB[k] = nil
         end
@@ -292,8 +292,7 @@ local HELP = {
     { "/ibui arrange [undo]", "your class's bar layout" },
     { "/ibui keybinds [undo]", "1-5 Q E R F Z X Tab, Shift and Ctrl rows" },
     { "/ibui controller [undo]", "your class's controller (gamepad HUD) layout" },
-    { "/ibui immersive", "over-the-shoulder camera, interface only when needed; again to leave" },
-    { "/ibui immersive move", "drag your health / mana display to where your character stands; again to lock" },
+    { "/ibui immersive", "over-the-shoulder camera and one small strip of interface; again to leave" },
     { "/ibui chatsetup [undo]", "chat tabs: General, Combat Log, Social, World, Loot" },
     { "/ibui copy", "list the current chat tab's recent messages; pick some, Ctrl+C" },
     { "/ibui meters", "show / hide the meters now" },
@@ -339,7 +338,7 @@ SlashCmdList.IRONBARKUI = function(msg)
             StaticPopup_Show("IRONBARKUI_CHATSETUP")
         end
     elseif cmd == "immersive" or cmd == "relax" then
-        if arg == "move" then ns.ImmersiveMove() else ns.ToggleImmersive() end
+        ns.ToggleImmersive()
     elseif cmd == "copy" then
         if ns.CopyChat then ns.CopyChat() end
     elseif cmd == "party" then

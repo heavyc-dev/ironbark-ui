@@ -206,7 +206,18 @@ local SPECS = {
         quiet = function(on) Stow(PetFrame, on) end,
     },
 }
-local ORDER = { "tot", "focus", "pet" }
+-- immersive mode's target frame (Immersive.lua sets the switch with the
+-- mode): the same small frame, a little bigger, at the top middle
+SPECS.itarget = {
+    unit = "target", option = "immersiveTarget", name = "IronbarkUIImmersiveTarget",
+    place = function(f)
+        f:SetScale(1.3)
+        f:ClearAllPoints()
+        f:SetPoint("TOP", UIParent, "TOP", 0, -36 / 1.3)
+    end,
+    quiet = function() end,
+}
+local ORDER = { "tot", "focus", "pet", "itarget" }
 local frames = {} -- [key] = button
 
 local function Build(spec)
@@ -265,6 +276,7 @@ end
 ns.RefreshToT = function() Enable("tot") end
 ns.RefreshFocus = function() Enable("focus") end
 ns.RefreshPet = function() Enable("pet") end
+ns.RefreshImmersiveTarget = function() Enable("itarget") end
 
 local function PlaceAll()
     if InCombatLockdown() then return end

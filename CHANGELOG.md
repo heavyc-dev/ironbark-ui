@@ -4,16 +4,14 @@
 
 - Immersive mode (/ibui immersive, a key binding under Keybindings > AddOns,
   or Options > Immersive mode): the camera moves in over your shoulder and
-  almost nothing stays at the screen's edges. Health and mana are the game's
-  own Personal Resource Display, switched on and set under your character
-  (in combat, with a target, or while not full);
-  your own and the target frame are hidden and enemy nameplates switched on.
-  Action bars show in combat or under the mouse; micro menu, bags, XP bar,
-  buffs, minimap and quest tracker under the mouse; chat hides until someone
-  talks. Party and raid frames stay. /ibui immersive move: drag it
-  to where your character stands. Switches instantly, in combat too; leaving puts your
-  zoom, camera and nameplate settings back. The camera and the interface
-  part can each be turned off.
+  the interface becomes one strip at the bottom middle. Action Bar 1 with
+  the game's own health and mana display above it (hold Shift or Ctrl for
+  those rows) and a small target frame at the top middle show in combat,
+  with a target, or while health or mana isn't full, then fade. Micro menu,
+  bags, XP bar, buffs, minimap and quest tracker show under the mouse; chat
+  hides until someone talks. Party and raid frames stay. Switches instantly,
+  in combat too; leaving puts your zoom, camera and game settings back. The
+  camera and the interface part can each be turned off.
 - Shaman bar layout: Earthbind Totem on the Shift row, a Ctrl row of
   situational totems and cooldowns. /ibui arrange and /ibui controller now
   name the spells you know that they left off; /ibui spells saves your
