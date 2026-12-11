@@ -553,14 +553,42 @@ local function Mark(on)
     marker:Show()
 end
 
+local BLOCK_WAIT = 0.6 -- seconds without a plate before the block stands in
+local noPlateSince, recheck
+
 local function UpdateTarget()
     local f = targetBar
     if not f then return end
     local want = HudWanted() and UnitExists("target")
     Mark(want and ns.db.immersiveMark)
-    if want and ns.db.immersivePlate and ShowPlate() then
-        f:Hide()
-        return
+    if want and ns.db.immersivePlate then
+        if ShowPlate() then
+            noPlateSince = nil
+            f:Hide()
+            return
+        end
+        -- No plate: the block stands in, but not for a corpse (looting
+        -- targets it for a moment) and not for the instant between a plate
+        -- going and the target changing or its plate coming back.
+        local okD, dead = pcall(UnitIsDeadOrGhost, "target")
+        if okD and not isSecret(dead) and dead then
+            want = false
+        else
+            local now = GetTime()
+            noPlateSince = noPlateSince or now
+            if now - noPlateSince < BLOCK_WAIT then
+                want = false
+                if not recheck then
+                    recheck = true
+                    C_Timer.After(BLOCK_WAIT + 0.05, function()
+                        recheck = nil
+                        if targetBar then pcall(targetBar.update) end
+                    end)
+                end
+            end
+        end
+    else
+        noPlateSince = nil
     end
     HidePlate()
     if not want then
@@ -630,6 +658,7 @@ local function BuildTarget()
     f:RegisterEvent("NAME_PLATE_UNIT_ADDED")
     f:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
     f:Hide()
+    f.update = UpdateTarget
     targetBar = f
     Poll(f, UpdateTarget)
 end
