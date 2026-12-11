@@ -103,9 +103,10 @@ function ns.DumpPad()
                 local okIdx, getType = pcall(function() return value.GetObjectType end)
                 local isFrame = okIdx and type(getType) == "function"
                 if isFrame then
-                    local ok, kind = pcall(value.GetObjectType, value)
-                    local shown = isFrame and select(2, pcall(value.IsShown, value))
-                    frames[#frames + 1] = ("%s(%s%s)"):format(name, ok and kind or "?", shown and ",shown" or "")
+                    local ok, text = pcall(function()
+                        return ("%s(%s%s)"):format(name, value:GetObjectType(), value:IsShown() and ",shown" or "")
+                    end)
+                    frames[#frames + 1] = ok and text or (name .. "(?)")
                 else
                     tables[#tables + 1] = name
                 end
@@ -117,12 +118,14 @@ function ns.DumpPad()
     add("gamepad frames (%d): %s", #frames, table.concat(frames, " "))
     add("gamepad tables (%d): %s", #tables, table.concat(tables, " "))
 
-    -- 5. every visible button that carries an action slot
-    local f = EnumerateFrames()
+    -- 5. every visible button that carries an action slot. Some frames answer
+    -- with "secret" values that can't be tested; each frame is looked at in
+    -- its own pcall so those are just skipped.
     local found = 0
-    while f do
-        local forbidden = f.IsForbidden and f:IsForbidden()
-        if not forbidden and f.GetAttribute and f:IsVisible() then
+    local function Inspect(f)
+        if f.IsForbidden and f:IsForbidden() then return end
+        if not (f.GetAttribute and f:IsVisible()) then return end
+        do
             local slot = f.action
             local attrs = {}
             for _, a in ipairs(ACTION_ATTRS) do
@@ -140,8 +143,14 @@ function ns.DumpPad()
                     f:GetWidth() or 0, f:GetHeight() or 0)
             end
         end
+    end
+    local skipped = 0
+    local f = EnumerateFrames()
+    while f do
+        if not pcall(Inspect, f) then skipped = skipped + 1 end
         f = EnumerateFrames(f)
     end
+    add("frames skipped (secret values): %d", skipped)
     add("visible action buttons: %d%s", found, capped and " (list cut short)" or "")
 
     ns.db.padDump = out

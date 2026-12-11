@@ -359,7 +359,9 @@ SlashCmdList.IRONBARKUI = function(msg)
         ns.Print(on and "Taint log on: it fills Logs/taint.log as you play (written out on /reload or logout). /ibui trace again to turn it off."
             or "Taint log off.")
     elseif cmd == "pad" then
-        ns.DumpPad()
+        -- an error here would leave the command stuck in the chat box
+        local ok, err = pcall(ns.DumpPad)
+        if not ok then ns.Print("Couldn't save the controller setup: %s", tostring(err)) end
     elseif cmd == "debug" then
         ns.Debug()
     elseif cmd == "layout" then
