@@ -5,8 +5,8 @@
 - Immersive mode (/ibui immersive, a key binding under Keybindings > AddOns,
   or Options > Immersive mode): the camera moves in over your shoulder and
   the interface becomes one strip at the bottom middle. Action Bar 1 with
-  the game's own health and mana display above it (hold Shift or Ctrl for
-  those rows) and a small target frame at the top middle show in combat,
+  health (left) and mana (right) as two slim bars above it (hold Shift or
+  Ctrl for those rows) and a small target frame at the top middle show in combat,
   with a target, or while health or mana isn't full, then fade. Micro menu,
   bags, XP bar, buffs, minimap and quest tracker show under the mouse; chat
   hides until someone talks. Party and raid frames stay. Switches instantly,

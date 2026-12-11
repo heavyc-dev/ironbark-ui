@@ -7,9 +7,10 @@
 --      zoom. What they were before is saved and put back on leaving.
 --    * One row of buttons: Action Bar 1. The Shift and Ctrl rows show only
 --      while that key is held (or under the mouse, or while you drag a spell).
---    * Your health and mana: the game's own Personal Resource Display, just
---      above that row, in place of your own frame. (Where the game doesn't
---      offer it, your own frame stays.)
+--    * Your health and mana: two slim bars just above that row, health to
+--      the left of the middle and mana to the right (the game's bar texture
+--      in a bronze edge, like Ironbark's other frames), in place of your
+--      own frame.
 --    * Target: a small frame at the top middle (SmallFrames.lua) in place of
 --      the target frame.
 --    * All of those show in combat, with a target, or while health or mana
@@ -27,19 +28,20 @@ local isSecret = issecretvalue or function() return false end
 local LINGER = 4          -- seconds a group stays after its reason is gone
 local FADE_IN, FADE_OUT = 0.15, 0.6
 local ZOOM = 6            -- camera distance in immersive mode (yards)
-local PRD = "PersonalResourceDisplayFrame" -- the game's own health / power bars for yourself
+local BARS = "IronbarkImmersiveBars"
+local BAR_H, BAR_GAP = 12, 40 -- the bars' height; the space between them (their numbers sit in it)
+local Abbrev = AbbreviateNumbers or function(v) return v end
 
 -- wake: the reason (see Engaged) a group shows without the mouse;
 -- never: not under the mouse either; linger: its own time to stay
-local SELF = { never = true, frames = { "PlayerFrame", "IronbarkUISelfCircle", "IronbarkUIPet", "IronbarkShockCooldown" } }
 local GROUPS = {
     { wake = "engaged", frames = { "MainActionBar", "MainMenuBar", "StanceBar", "PetActionBar",
-        "GamepadMainActionBarFrame", PRD, "IronbarkUIImmersiveTarget" } },
+        "GamepadMainActionBarFrame", BARS, "IronbarkUIImmersiveTarget" } },
     { wake = "shift", linger = 0.2, frames = { "MultiBarBottomLeft" } },
     { wake = "ctrl", linger = 0.2, frames = { "MultiBarBottomRight" } },
     { wake = "drag", frames = { "MultiBarRight", "MultiBarLeft", "MultiBar5", "MultiBar6", "MultiBar7" } },
-    SELF,
-    { never = true, frames = { "TargetFrame", "IronbarkUITargetCircle", "IronbarkUIToT" } },
+    { never = true, frames = { "PlayerFrame", "IronbarkUISelfCircle", "IronbarkUIPet", "IronbarkShockCooldown",
+        "TargetFrame", "IronbarkUITargetCircle", "IronbarkUIToT" } },
     { frames = { "MicroMenuContainer", "BagsBar", "IronbarkBagBarToggle", "MainStatusTrackingBarContainer" } },
     { frames = { "BuffFrame", "DebuffFrame" } },
     { frames = { "MinimapCluster", "IronbarkMinimapFlyout" } },
@@ -105,95 +107,111 @@ local function CameraOff()
 end
 
 -------------------------------------------------------------------------------
---  The Personal Resource Display: switched on with the mode (the setting
---  can't change in combat: that waits for its end) and set above the button
---  row. Its setting and anchors are kept and put back on leaving; it is left
---  alone while Edit Mode is open.
+--  Health and mana: two slim bars above the button row
 -------------------------------------------------------------------------------
-local HUD_CVARS = { nameplateShowSelf = "1" }
-
-local function HudCVars()
+-- settings an earlier version changed for the mode (nameplates): put back once
+local function OldCVarsBack()
+    local saved = ns.db.immersivePlates
+    if saved == nil then return end
     ns.RunOutOfCombat("immersivePlates", function()
-        local saved = ns.db.immersivePlates
-        if type(saved) == "string" then saved = { nameplateShowEnemies = saved } end -- as first saved
-        if HudWanted() then
-            saved = saved or {}
-            for name, value in pairs(HUD_CVARS) do
-                local cur = GetCVar(name)
-                if cur ~= nil then
-                    if saved[name] == nil then saved[name] = cur end
-                    pcall(SetCVar, name, value)
-                end
-            end
-            ns.db.immersivePlates = saved
-        elseif saved then
-            for name, value in pairs(saved) do pcall(SetCVar, name, value) end
-            ns.db.immersivePlates = nil
-        end
+        if type(saved) == "string" then saved = { nameplateShowEnemies = saved } end
+        for name, value in pairs(saved) do pcall(SetCVar, name, value) end
+        ns.db.immersivePlates = nil
     end)
 end
 
-local prdLive, prdPoints
+local bars
+local BRONZE, MANA = { 0.62, 0.5, 0.3 }, { r = 0.25, g = 0.5, b = 0.85 }
 
-local function PrdOffered()
-    local f = _G[PRD]
-    if not f then return false end
-    local rules = C_GameRules and C_GameRules.IsPersonalResourceDisplayEnabled
-    if rules then
-        local ok, on = pcall(rules)
-        return ok and on and true or false
-    end
-    return GetCVar("nameplateShowSelf") == "1"
-end
-
-local function RestorePrd()
-    local f = _G[PRD]
-    if not (f and prdPoints) then return end
-    if f:IsProtected() and InCombatLockdown() then return ns.RunOutOfCombat("immersivePrd", RestorePrd) end
-    f:ClearAllPoints()
-    for _, p in ipairs(prdPoints) do f:SetPoint(p[1], p[2], p[3], p[4], p[5]) end
-    prdPoints = nil
-end
-
--- above Action Bar 1 (the top row of the stack); with the controller HUD up
--- instead, a fixed spot above the bottom middle
-local function PrdAnchor()
+-- above Action Bar 1 (the top row of the stack) and as wide; with the
+-- controller HUD up instead, a fixed spot above the bottom middle
+local function PlaceBars()
+    if not bars then return end
     local bar = MainActionBar or MainMenuBar
-    local ok, shown = pcall(function() return bar and bar:IsShown() and true or false end)
-    if ok and shown then return bar, "TOP", 0, 14 end
-    return UIParent, "BOTTOM", 0, UIParent:GetHeight() * 0.24
+    local ok, w = pcall(function() return bar and bar:IsShown() and bar:GetWidth() end)
+    local key = (ok and w) and ("bar" .. math.floor(w)) or "free"
+    if bars.placed == key then return end
+    bars.placed = key
+    bars:ClearAllPoints()
+    if ok and w then
+        bars:SetPoint("BOTTOM", bar, "TOP", 0, 10)
+    else
+        w = 520
+        bars:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, UIParent:GetHeight() * 0.24)
+    end
+    w = math.max(300, w)
+    bars:SetSize(w, BAR_H)
+    local each = (w - BAR_GAP) / 2
+    bars.health:SetSize(each, BAR_H)
+    bars.power:SetSize(each, BAR_H)
 end
 
-local function PlacePrd()
-    local f = _G[PRD]
-    if not (f and prdLive) then return end
-    if EditModeManagerFrame and EditModeManagerFrame:IsShown() then return end
-    if f:IsProtected() and InCombatLockdown() then return end
-    local to, toPoint, x, y = PrdAnchor()
-    if f:GetNumPoints() == 1 then
-        local point, rel, relPoint, px, py = f:GetPoint(1)
-        if point == "BOTTOM" and rel == to and relPoint == toPoint
-            and math.abs((px or 0) - x) < 0.5 and math.abs((py or 0) - y) < 0.5 then
-            return
-        end
+local function UpdateBars()
+    if not bars or not bars:IsShown() then return end
+    local pType = UnitPowerType("player")
+    if isSecret(pType) then pType = 0 end
+    local c = pType ~= 0 and PowerBarColor and PowerBarColor[pType] or MANA
+    bars.power:SetStatusBarColor(c.r or MANA.r, c.g or MANA.g, c.b or MANA.b)
+    -- (the bars and numbers take the game's values as they are, hidden ones too)
+    pcall(function()
+        bars.health:SetMinMaxValues(0, UnitHealthMax("player"))
+        bars.health:SetValue(UnitHealth("player"))
+    end)
+    pcall(function()
+        bars.power:SetMinMaxValues(0, UnitPowerMax("player", pType))
+        bars.power:SetValue(UnitPower("player", pType))
+    end)
+    if not pcall(function() bars.health.text:SetFormattedText("%s", Abbrev(UnitHealth("player"))) end) then
+        bars.health.text:SetText("")
     end
-    if not prdPoints then
-        prdPoints = {}
-        for i = 1, f:GetNumPoints() do prdPoints[i] = { f:GetPoint(i) } end
+    if not pcall(function() bars.power.text:SetFormattedText("%s", Abbrev(UnitPower("player", pType))) end) then
+        bars.power.text:SetText("")
     end
-    f:ClearAllPoints()
-    f:SetPoint("BOTTOM", to, toPoint, x, y)
 end
 
-local function UpdatePrd()
-    local live = PrdOffered()
-    if live ~= prdLive then
-        prdLive = live
-        if not live then RestorePrd() end
+local function BuildBars()
+    if bars then return end
+    local f = CreateFrame("Frame", BARS, UIParent)
+    f:SetFrameStrata("LOW")
+    f:SetSize(520, BAR_H)
+    f:EnableMouse(false)
+    local texture = ns.BlockKit and ns.BlockKit.BAR
+    -- one bar: dark inset, the game's bar texture, a thin bronze edge
+    local function Bar(point, reverse)
+        local bar = CreateFrame("StatusBar", nil, f)
+        bar:SetPoint(point)
+        if texture then bar:SetStatusBarTexture(texture) end
+        if reverse and bar.SetReverseFill then bar:SetReverseFill(true) end
+        bar:SetMinMaxValues(0, 1)
+        bar:SetValue(1)
+        bar:EnableMouse(false)
+        local bg = bar:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(0.06, 0.05, 0.03, 0.8)
+        local edge = bar:CreateTexture(nil, "BACKGROUND", nil, -1)
+        edge:SetPoint("TOPLEFT", -1, 1)
+        edge:SetPoint("BOTTOMRIGHT", 1, -1)
+        edge:SetColorTexture(BRONZE[1], BRONZE[2], BRONZE[3], 0.9)
+        bar.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        local font = bar.text:GetFont()
+        if font then bar.text:SetFont(font, 10, "OUTLINE") end
+        return bar
     end
-    -- without the game's display your own frame stays, shown like the rest
-    SELF.never, SELF.wake = live, not live and "engaged" or nil
-    pcall(PlacePrd)
+    -- health fills toward the middle from the left, mana from the right;
+    -- each number sits at its bar's inner end
+    f.health, f.power = Bar("LEFT"), Bar("RIGHT", true)
+    f.health:SetStatusBarColor(0.25, 0.68, 0.36)
+    f.health.text:SetPoint("LEFT", f.health, "RIGHT", 3, 0)
+    f.power.text:SetPoint("RIGHT", f.power, "LEFT", -3, 0)
+
+    f:SetScript("OnEvent", UpdateBars)
+    for _, e in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT",
+        "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER" }) do
+        pcall(f.RegisterUnitEvent, f, e, "player")
+    end
+    f:RegisterEvent("PLAYER_ENTERING_WORLD")
+    f:Hide()
+    bars = f
 end
 
 -------------------------------------------------------------------------------
@@ -248,7 +266,7 @@ local function Engaged()
 end
 
 local function Decide()
-    pcall(UpdatePrd)
+    pcall(PlaceBars)
     if not pcall(Engaged) then reasons.all = true end -- can't tell: show everything
     local now = GetTime()
     for _, g in ipairs(GROUPS) do
@@ -304,14 +322,21 @@ local function HudOn()
         g.last = now - (g.linger or LINGER) + 1.5 -- a moment to see it go
     end
     since = 0
-    HudCVars()
+    OldCVarsBack()
+    pcall(BuildBars)
+    if bars then
+        bars:Show()
+        bars.placed = nil
+        pcall(PlaceBars)
+        UpdateBars()
+    end
     TargetFrameSwap()
     driver:SetScript("OnUpdate", OnUpdate)
     if ns.SetChatHidden and ns.db.chatPolish and not ns.db.chatHidden then ns.SetChatHidden(true, true) end
 end
 
 local function HudOff()
-    HudCVars()
+    OldCVarsBack()
     TargetFrameSwap()
     if not driver:GetScript("OnUpdate") then return end
     driver:SetScript("OnUpdate", nil)
@@ -319,8 +344,7 @@ local function HudOff()
         g.alpha, g.want = 1, 1
         Paint(g)
     end
-    prdLive = nil
-    pcall(RestorePrd)
+    if bars then bars:Hide() end
     if ns.ChatActivity and ns.db.chatPolish then ns.ChatActivity() end -- chat back, on its usual timer
     if ns.QuestHover then ns.QuestHover() end                          -- the tracker's own fade takes over
 end
@@ -351,7 +375,7 @@ function ns.SetImmersive(on, quiet)
     elseif missing and ns.db.immersiveCamera then
         ns.Print("Immersive mode on. This client doesn't have the over-the-shoulder camera settings, so only the zoom and the interface changed. /ibui immersive to leave.")
     else
-        ns.Print("Immersive mode on: one button row with your health and mana above it (hold Shift or Ctrl for those rows), target at the top; the rest under your mouse. /ibui immersive to leave.")
+        ns.Print("Immersive mode on: one button row with your health and mana above it, left and right (hold Shift or Ctrl for those rows), target at the top; the rest under your mouse. /ibui immersive to leave.")
     end
 end
 

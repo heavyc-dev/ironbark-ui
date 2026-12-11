@@ -131,8 +131,8 @@ the addon.
 
 `/ibui immersive` (or a key: Keybindings > AddOns > Ironbark UI) switches to a
 calmer view and back, instantly: the camera moves in over your shoulder and the
-interface becomes one strip at the bottom middle: one row of buttons with the
-game's own health and mana display above it (hold Shift or Ctrl for those rows)
+interface becomes one strip at the bottom middle: one row of buttons with
+health (left) and mana (right) as two slim bars above it (hold Shift or Ctrl for those rows)
 and a small target frame at the top middle. They appear when you fight, pick a
 target or are hurt; the minimap, quest tracker, buffs, menu and chat stay out
 of sight until the mouse is over them. Party and raid frames stay. Leaving puts
