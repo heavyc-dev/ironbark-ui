@@ -150,10 +150,12 @@ local function ActionText(slot)
 end
 
 -------------------------------------------------------------------------------
---  Controller mode: while the gamepad HUD is on screen, ClickLegend's panel
---  (mouse-click casting, no use with a controller) is faded out and lets
---  clicks through; it comes back when the HUD goes. Only its display panel:
---  its click-casting frames are never touched.
+--  Controller mode: while the gamepad HUD is on screen
+--    * ClickLegend's panel (mouse-click casting, no use with a controller) is
+--      hidden whenever it shows; it is back on its next update afterwards.
+--      Only its display panel: its click-casting frames are never touched.
+--    * Ironbark's bag and bank windows step aside for Blizzard's, which the
+--      gamepad can step through (Bags.lua).
 -------------------------------------------------------------------------------
 local function ControllerMode()
     local hud = GamepadMainActionBarFrame
@@ -163,34 +165,32 @@ local function ControllerMode()
 end
 ns.ControllerMode = ControllerMode
 
-local panelMouse -- whether ClickLegend's panel took clicks before we hid it
+local function HideClickLegend()
+    local panel = ClickLegendPanel
+    if panel and panel:IsShown() and ControllerMode() and ns.db.padHideClickLegend ~= false then
+        panel:Hide()
+    end
+end
 
 local function ApplyControllerMode()
-    local panel = ClickLegendPanel
-    if not panel then return end
-    local hide = ControllerMode() and ns.db.padHideClickLegend ~= false
-    if hide and panelMouse == nil then panelMouse = panel:IsMouseEnabled() end
-    if not hide and panelMouse == nil then return end -- never hidden: leave it be
-    panel:SetAlpha(hide and 0 or 1)
-    if not (InCombatLockdown() and panel:IsProtected()) then
-        panel:EnableMouse(not hide and panelMouse)
-    end
-    if not hide then panelMouse = nil end
+    HideClickLegend()
+    if ns.ApplyBagMode then ns.ApplyBagMode() end
 end
 ns.ApplyControllerMode = ApplyControllerMode
 
-local hooked = false
+local hudHooked, panelHooked = false, false
 local function HookControllerMode()
-    if hooked then return end
     local hud = GamepadMainActionBarFrame
-    if hud then
-        hooked = true
+    if hud and not hudHooked then
+        hudHooked = true
         hud:HookScript("OnShow", function() C_Timer.After(0, ApplyControllerMode) end)
         hud:HookScript("OnHide", function() C_Timer.After(0, ApplyControllerMode) end)
     end
-    if ClickLegendPanel and not ns.__clPanelHooked then
-        ns.__clPanelHooked = true
-        ClickLegendPanel:HookScript("OnShow", function() C_Timer.After(0, ApplyControllerMode) end)
+    local panel = ClickLegendPanel
+    if panel and not panelHooked then
+        panelHooked = true
+        -- ClickLegend shows the panel (and resets its alpha) on every update
+        hooksecurefunc(panel, "Show", HideClickLegend)
     end
     ApplyControllerMode()
 end

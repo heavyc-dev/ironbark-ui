@@ -20,6 +20,7 @@ Frame.__index = function(_, k)
     end
 end
 function Frame:GetParent() return self.parent end
+function Frame:SetParent(p) self.parent = p end
 function Frame:IsShown() return self.shown end
 function Frame:IsVisible() return self.shown end
 function Frame:Show()
@@ -179,6 +180,7 @@ strtrim = function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
 UIParent = CreateFrame("Frame", "UIParent")
 GameTooltip = setmetatable({ scripts = {} }, Frame)
 BankFrame = CreateFrame("Frame", "BankFrame")
+ContainerFrameCombinedBags = CreateFrame("Frame", "ContainerFrameCombinedBags", UIParent) -- open
 UISpecialFrames, StaticPopupDialogs = {}, {}
 NORMAL_FONT_COLOR = { GetRGB = function() return 1, 0.82, 0 end }
 YES, NO = "Yes", "No"
@@ -296,6 +298,19 @@ ns.RefreshBags()
 Check("bank, sections view")
 Fire("BANKFRAME_CLOSED")
 assert(not bank.shown, "bank window stayed open")
+
+-- controller mode: Blizzard's bag comes back (the gamepad steps through it), ours steps aside
+local blizzBag = ContainerFrameCombinedBags
+assert(blizzBag.parent ~= UIParent, "Blizzard's bag was not parked")
+ns.ControllerMode = function() return true end
+ns.ApplyBagMode()
+assert(blizzBag.parent == UIParent, "Blizzard's bag did not come back in controller mode")
+assert(not bags.shown, "our bag window stayed up in controller mode")
+ns.ControllerMode = function() return false end
+ns.ApplyBagMode()
+assert(blizzBag.parent ~= UIParent, "Blizzard's bag was not parked again")
+assert(bags.shown, "our bag window did not come back with the keyboard")
+Check("controller mode")
 
 bags:Hide()
 print("bags: all checks passed (" .. #frames .. " frames made)")

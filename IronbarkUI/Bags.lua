@@ -1314,6 +1314,12 @@ local function BlizzardBagOpen()
     return f and f:IsShown()
 end
 
+-- Controller mode (the gamepad HUD is up): Blizzard's bag and bank are used,
+-- since the gamepad can only step through those.
+local function Controller()
+    return ns.ControllerMode and ns.ControllerMode() or false
+end
+
 local function Build()
     if bagsView.win then return end
     local v = bagsView
@@ -1386,9 +1392,11 @@ local function Build()
     win.SellJunk = sell
 
     -- closing ours closes Blizzard's too, so the open state stays in sync
+    -- (not in controller mode: there Blizzard's bag is the one in use, and
+    -- closing it from our code would taint the gamepad's focus handling)
     win:SetScript("OnHide", function()
         ClearWindow(v)
-        if BlizzardBagOpen() then CloseAllBags() end
+        if BlizzardBagOpen() and not Controller() then CloseAllBags() end
     end)
     win:SetScript("OnShow", function()
         ApplyPosition(v)
@@ -1400,7 +1408,7 @@ end
 local function Sync()
     local win = bagsView.win
     if not win then return end
-    local open = BlizzardBagOpen()
+    local open = BlizzardBagOpen() and not Controller()
     if open and not win:IsShown() then
         win:Show()
     elseif not open and win:IsShown() then
@@ -1409,22 +1417,40 @@ local function Sync()
 end
 
 -- Park Blizzard's combined bag on a hidden parent: it keeps tracking open /
--- closed (we read that), but never draws.
-local hiddenParent
+-- closed (we read that), but never draws. In controller mode it goes back
+-- where it was: the gamepad steps through Blizzard's bag, not ours.
+local hiddenParent, homeParent, bagHooked
 local function ParkBlizzardBag()
     local f = ContainerFrameCombinedBags
-    if not f or f.__ibuiParked then return end
-    if InCombatLockdown() then
-        ns.RunOutOfCombat("parkBags", ParkBlizzardBag)
-        return
+    if not f then return end
+    local want = not Controller()
+    local parked = hiddenParent ~= nil and f:GetParent() == hiddenParent
+    if parked ~= want then
+        if InCombatLockdown() then
+            ns.RunOutOfCombat("parkBags", ParkBlizzardBag)
+            return
+        end
+        if want then
+            homeParent = homeParent or f:GetParent() or UIParent
+            hiddenParent = hiddenParent or CreateFrame("Frame")
+            hiddenParent:Hide()
+            f:SetParent(hiddenParent)
+        else
+            f:SetParent(homeParent or UIParent)
+        end
     end
-    hiddenParent = hiddenParent or CreateFrame("Frame")
-    hiddenParent:Hide()
-    f:SetParent(hiddenParent)
-    f.__ibuiParked = true
-    for _, m in ipairs({ "Show", "Hide", "SetShown" }) do
-        hooksecurefunc(f, m, function() C_Timer.After(0, Sync) end)
+    if not bagHooked then
+        bagHooked = true
+        for _, m in ipairs({ "Show", "Hide", "SetShown" }) do
+            hooksecurefunc(f, m, function() C_Timer.After(0, Sync) end)
+        end
     end
+    Sync()
+end
+
+-- Gamepad.lua calls this when the controller HUD comes or goes.
+function ns.ApplyBagMode()
+    if bagsView.win and ns.db.combinedBags then ParkBlizzardBag() end
 end
 
 -- Pre-create buttons for every slot so opening bags in combat rarely lacks one.
@@ -1515,8 +1541,9 @@ local function BuildBank()
 end
 
 local function OnBankOpened()
-    if not (ns.db.combinedBags and ns.db.bankWindow) then
-        if not blizzardBankShown then ShowBlizzardBank(true) end -- switched off: the game's bank is back
+    if not (ns.db.combinedBags and ns.db.bankWindow) or Controller() then
+        -- switched off, or controller mode: the game's bank is back
+        if not blizzardBankShown then ShowBlizzardBank(true) end
         return
     end
     if InCombatLockdown() then return end -- no window of ours yet: leave the game's bank alone

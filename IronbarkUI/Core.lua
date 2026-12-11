@@ -152,7 +152,8 @@ blocked:SetScript("OnEvent", function(_, event, addon, func)
     local log = ns.db and ns.db.errorLog
     if log then
         log[#log + 1] = ("%s | %s | %s | %s"):format(date("%m/%d %H:%M:%S"), event, tostring(func),
-            debugstack and debugstack(2, 8, 0) or "")
+            -- top and bottom: the bottom names what started it
+            debugstack and debugstack(2, 10, 14) or "")
         while #log > 30 do table.remove(log, 1) end
     end
     print("|cff8fbc5aIronbark UI|r: the game refused |cffff5555" .. tostring(func) .. "|r (noted for support).")
