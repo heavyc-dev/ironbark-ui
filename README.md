@@ -130,11 +130,13 @@ the addon.
 ## Immersive mode
 
 `/ibui immersive` (or a key: Keybindings > AddOns > Ironbark UI) switches to a
-calmer view and back, instantly: the camera moves in over your shoulder, and
-bars, your own frame, buffs, minimap, quest tracker and chat stay out of sight
-until you fight, pick a target or move the mouse over them. Party, raid and
-target frames stay. Leaving puts your zoom and camera settings back. Options >
-Immersive mode turns the camera or the fading off separately.
+calmer view and back, instantly: the camera moves in over your shoulder, your
+health and mana become two thin arcs beside your character, and the target is
+shown by its nameplate. Action bars appear in combat; the minimap, quest
+tracker, buffs, menu and chat stay out of sight until the mouse is over them.
+Party and raid frames stay. `/ibui immersive move` lets you drag the arcs onto
+your character. Leaving puts your zoom and camera settings back. Options >
+Immersive mode turns the camera or the interface part off separately.
 
 ## Options
 

@@ -12,6 +12,7 @@ import numpy as np
 from PIL import Image
 
 SIZE = 256
+ARC_SIZE = 512  # the arcs are drawn much bigger than a party circle
 SS = 4  # supersampling per axis
 OUT = os.path.join(os.path.dirname(__file__), "..", "IronbarkUI", "Media")
 
@@ -70,4 +71,17 @@ save("ring_half", (X < 0).astype(float))
 spark = np.exp(-(X / 0.025) ** 2) * (Y > 0)
 save("ring_spark", np.clip(spark, 0, 1))
 
-print("wrote", sorted(f for f in os.listdir(OUT) if f.startswith("ring_")))
+# immersive mode's arcs beside the character (Immersive.lua): two thin arcs,
+# left and right, open at the top and bottom. ARC_GAP must match PartyRings.lua.
+ARC_GAP = np.radians(28)
+SIZE = ARC_SIZE
+n = SIZE * SS
+c = (np.arange(n) + 0.5) / n * 2 - 1
+X, Y = np.meshgrid(c, -c)
+R = np.hypot(X, Y)
+side = (np.arctan2(np.abs(X), np.abs(Y)) > ARC_GAP).astype(float)
+save("arc_thin", band(0.945, 0.985) * side, bar_shade(0.945, 0.985))
+back = (np.arctan2(np.abs(X), np.abs(Y)) > ARC_GAP - np.radians(0.8)).astype(float)
+save("arc_back", band(0.93, 1.0) * back)
+
+print("wrote", sorted(f for f in os.listdir(OUT) if f.startswith(("ring_", "arc_"))))

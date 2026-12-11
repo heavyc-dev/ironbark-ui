@@ -88,7 +88,7 @@ ns.defaults = {
     questItems        = true,     -- a use button beside quests whose item you use
     immersive         = false,    -- immersive mode is on (Immersive.lua; /ibui immersive)
     immersiveCamera   = true,     -- ...moves the camera in over your shoulder
-    immersiveHud      = true,     -- ...fades bars, your frame, minimap, quests and chat until needed
+    immersiveHud      = true,     -- ...health / mana arcs by your character; bars, minimap, quests, chat only when needed
     welcomed          = false,    -- welcome popup answered
 }
 
@@ -293,6 +293,7 @@ local HELP = {
     { "/ibui keybinds [undo]", "1-5 Q E R F Z X Tab, Shift and Ctrl rows" },
     { "/ibui controller [undo]", "your class's controller (gamepad HUD) layout" },
     { "/ibui immersive", "over-the-shoulder camera, interface only when needed; again to leave" },
+    { "/ibui immersive move", "drag the health / mana arcs onto your character; again to lock" },
     { "/ibui chatsetup [undo]", "chat tabs: General, Combat Log, Social, World, Loot" },
     { "/ibui copy", "list the current chat tab's recent messages; pick some, Ctrl+C" },
     { "/ibui meters", "show / hide the meters now" },
@@ -338,7 +339,7 @@ SlashCmdList.IRONBARKUI = function(msg)
             StaticPopup_Show("IRONBARKUI_CHATSETUP")
         end
     elseif cmd == "immersive" or cmd == "relax" then
-        ns.ToggleImmersive()
+        if arg == "move" then ns.ImmersiveMove() else ns.ToggleImmersive() end
     elseif cmd == "copy" then
         if ns.CopyChat then ns.CopyChat() end
     elseif cmd == "party" then
