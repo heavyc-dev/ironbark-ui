@@ -269,6 +269,9 @@ local function Build()
     Checkbox("questTracker", "Ironbark quest tracker",
         "Grouped by zone under the minimap. Click a zone to collapse, Ctrl-click to pin; Shift-click a quest to link it in chat; right-click a quest, zone or the title for a menu (stop tracking, share, abandon...). Mouse wheel scrolls. Drag its bottom-left corner to resize.",
         function() if ns.RefreshQuest then ns.RefreshQuest() end end)
+    Checkbox("questItems", "Quest item buttons",
+        "A button beside a quest whose item you use (\"Use: ...\"): click it to use the item. Uses the game's own quest items and, with Questie, the items Questie knows each quest needs. Set out of combat; in combat the list holds still so the buttons stay beside their quests.",
+        function() if ns.RefreshQuest then ns.RefreshQuest() end end)
 
     Checkbox("gatherPopups", "Gathering pop-ups",
         "What you skin, mine, pick or fish flashes mid-screen like quest progress does: \"Light Leather +2 (14)\", the bracket being how many you now carry. Gathering skill-ups too.")

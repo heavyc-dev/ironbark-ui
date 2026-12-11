@@ -13,6 +13,7 @@
 --    * inside a dungeon/raid only that instance's quests
 --    * Blizzard tooltip background + border while the mouse is over it
 --    * fades to 25% in combat, mouseover brings it back
+--    * a use button beside a quest whose item you use (see "Quest items")
 --  While it's on, Questie's and Blizzard's tracker windows are hidden on
 --  screen. Nothing in either addon's settings is changed.
 -------------------------------------------------------------------------------
@@ -363,10 +364,200 @@ local function Set(parent, i, y, indent, font, text, r, g, b, right, rightColor,
     l.questIndex = data and data.index or nil
     l.questID = data and data.questID or nil
     l.questTitle = data and data.title or nil
+    l.itemID = data and data.itemID or nil
+    l.objQuest = data and data.objQuest or nil
+    l.objIndex = data and data.objIndex or nil
     l:EnableMouse(l.kind ~= nil)
     l.rule:SetShown(l.kind == "zone")
     l:Show()
     return h + 2
+end
+
+-------------------------------------------------------------------------------
+--  Quest items: a use button beside a quest whose item you use: the game's
+--  own quest item, or (with Questie) the item that started the quest, the
+--  items it hands you for it and the items it asks for, when one is in your
+--  bags and has a Use: effect.
+--
+--  They are secure buttons (using an item is protected), so they can only be
+--  made, moved, shown or hidden out of combat. They sit on their own holder,
+--  never on the list, which stays free to move; while any is up the list
+--  holds its layout in combat (objective text still updates in place) and
+--  catches up when combat ends.
+-------------------------------------------------------------------------------
+local ITEM_SIZE = 20
+local itemHolder, itemButtons, itemsShown = nil, {}, 0
+
+local ItemSpell = (C_Item and C_Item.GetItemSpell) or GetItemSpell
+local ItemCount = (C_Item and C_Item.GetItemCount) or GetItemCount
+local ItemIcon = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
+local ItemCooldown = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
+
+local function Owned(id)
+    local ok, n = pcall(ItemCount, id)
+    return ok and (n or 0) > 0
+end
+
+local function Usable(id)
+    if not ItemSpell then return false end
+    local ok, spell = pcall(ItemSpell, id)
+    return ok and spell ~= nil
+end
+
+local questieDB
+local function QuestieQuest(questID)
+    if not questID then return nil end
+    if not questieDB then
+        if not (QuestieLoader and QuestieLoader.ImportModule) then return nil end
+        local ok, db = pcall(QuestieLoader.ImportModule, QuestieLoader, "QuestieDB")
+        if not (ok and type(db) == "table" and db.GetQuest) then return nil end
+        questieDB = db
+    end
+    local ok, quest = pcall(questieDB.GetQuest, questID)
+    return ok and type(quest) == "table" and quest or nil
+end
+
+local function QuestItem(q)
+    if GetQuestLogSpecialItemInfo and q.index then
+        local ok, link, _, _, showDone = pcall(GetQuestLogSpecialItemInfo, q.index)
+        local id = ok and type(link) == "string" and tonumber(link:match("item:(%d+)"))
+        if id and (not q.complete or showDone) and Owned(id) then return id end
+    end
+    if q.complete then return nil end
+    local quest = QuestieQuest(q.questID)
+    if not quest then return nil end
+    local function Pick(id)
+        id = tonumber(id)
+        if id and id > 0 and Owned(id) and Usable(id) then return id end
+    end
+    local id = Pick(quest.sourceItemId)
+    if id then return id end
+    for _, i in pairs(quest.requiredSourceItems or {}) do
+        id = Pick(i)
+        if id then return id end
+    end
+    for _, o in pairs(quest.ObjectiveData or {}) do
+        if o.Type == "item" then
+            id = Pick(o.Id)
+            if id then return id end
+        end
+    end
+end
+
+-- count + cooldown: plain children, fine to update in combat
+local function PaintItem(b)
+    local id = b.itemID
+    if not id then return end
+    local ok, n = pcall(ItemCount, id)
+    n = ok and n or 0
+    b.count:SetText(n > 1 and n or "")
+    b.icon:SetDesaturated(n == 0)
+    if ItemCooldown then
+        local ok2, start, duration, enable = pcall(ItemCooldown, id)
+        if ok2 and start and duration and duration > 0 and enable ~= 0 and enable ~= false then
+            b.cd:SetCooldown(start, duration)
+        else
+            b.cd:Clear()
+        end
+    end
+end
+
+local function ItemButton(n)
+    local b = itemButtons[n]
+    if b then return b end
+    b = CreateFrame("Button", "IronbarkQuestItem" .. n, itemHolder, "SecureActionButtonTemplate")
+    b:SetSize(ITEM_SIZE, ITEM_SIZE)
+    b:RegisterForClicks("AnyUp")
+    b:SetAttribute("type", "item")
+    b:SetAttribute("useOnKeyDown", false) -- mouse clicks act on release
+    local edge = b:CreateTexture(nil, "BACKGROUND")
+    edge:SetPoint("TOPLEFT", -1, 1)
+    edge:SetPoint("BOTTOMRIGHT", 1, -1)
+    edge:SetColorTexture(0, 0, 0, 0.9)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetAllPoints()
+    b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    b:SetPushedTexture("Interface\\Buttons\\UI-Quickslot-Depress")
+    b.cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
+    b.cd:SetAllPoints()
+    b.count = b:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+    b.count:SetPoint("BOTTOMRIGHT", 2, -1)
+    b:SetScript("OnEnter", function(self)
+        if ns.QuestHover then ns.QuestHover() end
+        if not self.itemID then return end
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:SetItemByID(self.itemID)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    itemButtons[n] = b
+    return b
+end
+
+-- beside each quest line that has an item, if that line is in view
+local function PlaceItems()
+    if InCombatLockdown() then return end
+    if not itemHolder then
+        itemHolder = CreateFrame("Frame", "IronbarkQuestItems", UIParent)
+        itemHolder:SetAllPoints(UIParent)
+        itemHolder:SetFrameStrata("LOW")
+        itemHolder:SetFrameLevel(tracker:GetFrameLevel() + 20)
+    end
+    local n = 0
+    local left, vt, vb = tracker:GetLeft(), view:GetTop(), view:GetBottom()
+    if ns.db.questItems and tracker:IsShown() and left and vt and vb then
+        for _, l in ipairs(lines) do
+            local top = l.itemID and l:IsShown() and l:GetParent() == body and l:GetTop()
+            if top and top <= vt + 1 and top - 12 >= vb - 1 then
+                n = n + 1
+                local b = ItemButton(n)
+                b.itemID = l.itemID
+                b:SetAttribute("item", "item:" .. l.itemID)
+                b.icon:SetTexture(ItemIcon and ItemIcon(l.itemID) or 134400)
+                b:ClearAllPoints()
+                -- in the gutter left of the list, centred on the title's first line
+                b:SetPoint("TOPRIGHT", itemHolder, "BOTTOMLEFT", left - 2, top + (ITEM_SIZE - 12) / 2)
+                PaintItem(b)
+                b:Show()
+            end
+        end
+    end
+    for k = n + 1, #itemButtons do
+        itemButtons[k].itemID = nil
+        itemButtons[k]:Hide()
+    end
+    itemsShown = n
+    itemHolder:SetAlpha(tracker:GetAlpha())
+end
+
+local function PaintItems()
+    for k = 1, itemsShown do PaintItem(itemButtons[k]) end
+end
+
+-- in combat with buttons up: new objective text into the lines already there
+local function UpdateInPlace()
+    local zones = ReadQuestLog()
+    local byID = {}
+    for _, z in ipairs(zones) do
+        for _, q in ipairs(z.quests) do
+            if q.questID then byID[q.questID] = q end
+        end
+    end
+    for _, l in ipairs(lines) do
+        if l:IsShown() then
+            if l.kind == "quest" and l.questID and byID[l.questID] then
+                if ns.db.questCollapse and byID[l.questID].complete then l.right:SetText("(Turn in)") end
+            elseif l.objQuest and byID[l.objQuest] then
+                local o = byID[l.objQuest].objectives[l.objIndex]
+                if o and o.text then
+                    l.text:SetText(o.text)
+                    if o.done then l.text:SetTextColor(0.5, 0.5, 0.5) end
+                end
+            end
+        end
+    end
+    PaintItems()
 end
 
 -------------------------------------------------------------------------------
@@ -375,7 +566,15 @@ end
 local function Draw()
     pending = false
     if not tracker then return end
-    if not ns.db.questTracker then tracker:Hide() return end
+    if itemsShown > 0 and InCombatLockdown() then
+        UpdateInPlace() -- the full redraw waits for the end of combat
+        return
+    end
+    if not ns.db.questTracker then
+        tracker:Hide()
+        PlaceItems() -- takes the buttons away too
+        return
+    end
     tracker:SetWidth(Width())
 
     local zones, total = ReadQuestLog()
@@ -421,15 +620,17 @@ local function Draw()
                         local title = (ns.db.questLevels and q.level > 0)
                             and ("[" .. q.level .. "] " .. q.title) or q.title
                         local turnIn = (ns.db.questCollapse and q.complete) and "(Turn in)" or nil
+                        local item = ns.db.questItems and QuestItem(q) or nil
                         i = i + 1
                         y = y + Set(body, i, y, INDENT_QUEST, GameFontNormalSmall, title, c.r, c.g, c.b,
-                            turnIn, nil, { kind = "quest", index = q.index, questID = q.questID, title = q.title })
+                            turnIn, nil, { kind = "quest", index = q.index, questID = q.questID, title = q.title,
+                                itemID = item })
                         if not turnIn and not objCollapsed[q.questID or q.title] then
-                            for _, o in ipairs(q.objectives) do
+                            for k, o in ipairs(q.objectives) do
                                 if o.text and not o.done then
                                     i = i + 1
                                     y = y + Set(body, i, y, INDENT_OBJ, GameFontHighlightSmall, o.text,
-                                        0.85, 0.85, 0.85)
+                                        0.85, 0.85, 0.85, nil, nil, { objQuest = q.questID, objIndex = k })
                                 end
                             end
                         end
@@ -452,6 +653,7 @@ local function Draw()
     tracker:SetHeight(resizing and MaxHeight() or (top + viewHeight + PAD))
     ApplyScroll()
     tracker:Show()
+    PlaceItems()
 end
 
 function Queue()
@@ -496,6 +698,7 @@ local function Tick()
     -- combat fade
     local want = (ns.db.questFade and InCombatLockdown() and not over) and FADE_ALPHA or 1
     if tracker:GetAlpha() ~= want then tracker:SetAlpha(want) end
+    if itemHolder and itemHolder:GetAlpha() ~= want then itemHolder:SetAlpha(want) end
     return over or InCombatLockdown() or bg:GetAlpha() > 0 or tracker:GetAlpha() ~= 1
 end
 
@@ -543,8 +746,10 @@ local function Build()
     thumb:SetWidth(2)
     thumb:Hide()
     tracker:SetScript("OnMouseWheel", function(_, delta)
+        if itemsShown > 0 and InCombatLockdown() then return end -- buttons can't follow
         scroll = scroll - delta * 36
         ApplyScroll()
+        PlaceItems()
     end)
 
     -- Resize grip: bottom-left corner (the tracker hangs from its top-right),
@@ -609,8 +814,11 @@ local ev = CreateFrame("Frame")
 ev:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
         ns.QuestHover() -- combat fade in / back out
+        -- catch up: a redraw held back in combat, or buttons that couldn't be made then
+        if event == "PLAYER_REGEN_ENABLED" then Queue() end
         return
     end
+    if event == "BAG_UPDATE_COOLDOWN" then PaintItems() return end
     if event == "PLAYER_ENTERING_WORLD" or event == "ADDON_LOADED" then HideOthers() end
     Queue()
 end)
@@ -619,7 +827,8 @@ ns.OnLogin(function()
     ns.RefreshQuest()
     for _, e in ipairs({ "QUEST_LOG_UPDATE", "QUEST_WATCH_UPDATE", "UNIT_QUEST_LOG_CHANGED",
         "QUEST_ACCEPTED", "QUEST_REMOVED", "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD",
-        "PLAYER_LEVEL_UP", "ADDON_LOADED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do
+        "PLAYER_LEVEL_UP", "ADDON_LOADED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
+        "BAG_UPDATE_DELAYED", "BAG_UPDATE_COOLDOWN" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
     C_Timer.After(3, HideOthers)

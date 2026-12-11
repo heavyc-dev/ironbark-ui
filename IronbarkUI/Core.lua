@@ -83,6 +83,7 @@ ns.defaults = {
     questSortLevel    = true,     -- quests sorted by level within a zone
     questFade         = true,     -- fade to 25% in combat, mouseover restores
     questDungeon      = true,     -- in an instance, only that instance's quests
+    questItems        = true,     -- a use button beside quests whose item you use
     welcomed          = false,    -- welcome popup answered
 }
 
