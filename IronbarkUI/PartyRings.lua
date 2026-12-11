@@ -83,18 +83,7 @@ ns.RING_NAME_H = NAME_H
 --      it starts with its opaque side away from `half`
 --    at: the points where turn() bends (a curve is straight between them)
 -------------------------------------------------------------------------------
-local ARC_GAP = math.rad(28) -- immersive mode's arcs stop this far from straight up / down (as in arc_thin)
-local ARC_SPAN = PI - 2 * ARC_GAP
 local ARCS = {
-    -- immersive mode's arcs (ns.CreateArcs): up the left / right side, open at both ends
-    leftArc = {
-        pieces = { { half = "L", turn = function(p) return PI - ARC_GAP - ARC_SPAN * p end, at = { 0, 1 } } },
-        spark = function(p) return PI - ARC_GAP - ARC_SPAN * p end,
-    },
-    rightArc = {
-        pieces = { { half = "R", turn = function(p) return ARC_GAP + ARC_SPAN * p end, at = { 0, 1 } } },
-        spark = function(p) return PI + ARC_GAP + ARC_SPAN * p end,
-    },
     -- clockwise from 12 o'clock: the right half first, then the left
     clockwise = {
         pieces = {
@@ -363,24 +352,6 @@ function ns.CreatePartyRing(parent, d, shape)
     if font then r.text:SetFont(font, math.max(8, math.floor(d * 0.16 + 0.5)), "OUTLINE") end
     r.text:SetPoint("CENTER", r, "CENTER", 0, 0)
     r.text:Hide()
-    return r
-end
-
--- Immersive mode's arcs: health up the left side of a circle of diameter d,
--- power up the right, thin, nothing in the middle. The same fills as a ring
--- (ShowUnit, SetHealthColor, SetPowerColor). ring.arcGap: where the arcs end.
-function ns.CreateArcs(parent, d)
-    local r = CreateFrame("Frame", nil, parent)
-    Mixin(r, Ring)
-    r:SetSize(d, d)
-    r:EnableMouse(false)
-    Tex(r, MEDIA .. "arc_back", "BORDER", 0, DARK, 0.75)
-    r.health = Fill(r, "arc_thin", "leftArc")
-    r.power = Fill(r, "arc_thin", "rightArc")
-    r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall") -- "Dead" / "Ghost"
-    r.text:SetPoint("BOTTOM", r, "BOTTOM", 0, 0)
-    r.text:Hide()
-    r.arcGap = ARC_GAP
     return r
 end
 

@@ -5,8 +5,9 @@
 --  shoulder and almost nothing stays at the screen's edges.
 --    * Camera: the game's own over-the-shoulder camera settings, and a closer
 --      zoom. What they were before is saved and put back on leaving.
---    * Your health and mana: two thin arcs beside your character (left and
---      right), shown in combat, with a target, or while either isn't full.
+--    * Your health and mana: two thin curved bars beside your character
+--      (health left, mana right, like a pair of brackets, filling from the
+--      bottom), shown in combat, with a target, or while either isn't full.
 --      Your own frame and the target frame are hidden: the target has its
 --      nameplate. /ibui immersive move: drag the arcs onto your character.
 --    * Action bars (and the controller HUD): in combat, while dragging a
@@ -27,7 +28,11 @@ local LINGER = 4          -- seconds a group stays after its reason is gone
 local FADE_IN, FADE_OUT = 0.15, 0.6
 local ZOOM = 6            -- camera distance in immersive mode (yards)
 local VIEW = 0.55         -- half the view's height, in yards per yard of camera distance
-local ARC_YARDS = 2.8     -- the arcs' diameter around the character
+local ARC_TALL = 2.3      -- the arcs' height, in yards at the character
+local ARC_APART = 2.1     -- from one arc to the other
+local ARC_ASPECT = 64 / 512 -- the textures' shape (tools/make-ring-textures.py)
+local MEDIA = "Interface\AddOns\IronbarkUI\Media\\"
+local SMOOTH = Enum and Enum.StatusBarInterpolation and Enum.StatusBarInterpolation.ExponentialEaseOut
 local ARCS = "IronbarkImmersiveArcs"
 
 -- wake: the reason (see Engaged) a group shows without the mouse;
@@ -147,7 +152,7 @@ end
 
 -- where your character stands on screen, worked out from the camera: the
 -- shoulder offset over what the view spans at that distance. Returns x, y
--- from the screen's middle and the arcs' diameter. Your own correction
+-- from the screen's middle, the arcs' height and how far apart. Your own correction
 -- (/ibui immersive move) is added by PlaceArcs.
 local function ArcSpot()
     local H = UIParent:GetHeight()
@@ -156,38 +161,43 @@ local function ArcSpot()
     local shoulder = tonumber(GetCVar("test_cameraOverShoulder") or "") or 0
     if GetCVar("CameraKeepCharacterCentered") == "1" then shoulder = 0 end
     local half = zoom * VIEW
-    local d = math.max(0.2 * H, math.min(0.6 * H, ARC_YARDS / (2 * half) * H))
-    return -(shoulder / half) * H / 2, -0.1 * H, d
+    local perYard = H / (2 * half)
+    local tall = math.max(0.16 * H, math.min(0.5 * H, ARC_TALL * perYard))
+    return -(shoulder / half) * H / 2, -0.1 * H, tall, tall / ARC_TALL * ARC_APART
 end
 
 local function PlaceArcs()
     if not arcs or moving then return end
-    local x, y, d = ArcSpot()
+    local x, y, tall, apart = ArcSpot()
     x, y = x + (ns.db.immersiveArcX or 0), y + (ns.db.immersiveArcY or 0)
-    if arcs.x and math.abs(arcs.x - x) < 0.5 and math.abs(arcs.y - y) < 0.5 and math.abs(arcs.d - d) < 0.5 then return end
-    arcs.x, arcs.y, arcs.d = x, y, d
+    if arcs.x and math.abs(arcs.x - x) < 0.5 and math.abs(arcs.y - y) < 0.5 and math.abs(arcs.tall - tall) < 0.5 then return end
+    arcs.x, arcs.y, arcs.tall = x, y, tall
+    local w = tall * ARC_ASPECT
     arcs:ClearAllPoints()
     arcs:SetPoint("CENTER", UIParent, "CENTER", x, y)
-    arcs:SetSize(d, d)
-    arcs.ring:SetSize(d, d)
-    -- the numbers: just under each arc's lower end
-    local r, gap = d / 2 * 0.965, arcs.ring.arcGap or 0.49
-    arcs.health:ClearAllPoints()
-    arcs.health:SetPoint("TOP", arcs, "CENTER", -r * math.sin(gap), -r * math.cos(gap) - 3)
-    arcs.power:ClearAllPoints()
-    arcs.power:SetPoint("TOP", arcs, "CENTER", r * math.sin(gap), -r * math.cos(gap) - 3)
+    arcs:SetSize(apart + w, tall)
+    for _, bar in ipairs({ arcs.healthBar, arcs.powerBar }) do
+        bar:SetSize(w, tall)
+        bar.back:SetSize(w, tall)
+    end
+end
+
+-- a bar takes the game's values as they are, hidden ones too; eased when
+-- the client can
+local function Feed(bar, cur, max)
+    bar:SetMinMaxValues(0, max)
+    if not (SMOOTH and pcall(bar.SetValue, bar, cur, SMOOTH)) then bar:SetValue(cur) end
 end
 
 local MANA = { r = 0.25, g = 0.5, b = 0.85 }
 local function UpdateArcs()
     if not arcs or not arcs:IsShown() then return end
-    local ring = arcs.ring
-    ring:SetHealthColor(0.25, 0.68, 0.36)
     local pType = UnitPowerType("player")
     if isSecret(pType) then pType = 0 end
     local c = pType ~= 0 and PowerBarColor and PowerBarColor[pType] or MANA
-    ring:SetPowerColor(c.r or MANA.r, c.g or MANA.g, c.b or MANA.b)
-    pcall(ring.ShowUnit, ring, "player")
+    arcs.powerBar:SetStatusBarColor(c.r or MANA.r, c.g or MANA.g, c.b or MANA.b)
+    pcall(Feed, arcs.healthBar, UnitHealth("player"), UnitHealthMax("player"))
+    pcall(Feed, arcs.powerBar, UnitPower("player", pType), UnitPowerMax("player", pType))
     -- (numbers can be hidden values in combat: the text takes them as they are)
     if not pcall(function() arcs.health:SetFormattedText("%s", Abbrev(UnitHealth("player"))) end) then
         arcs.health:SetText("")
@@ -198,20 +208,37 @@ local function UpdateArcs()
 end
 
 local function BuildArcs()
-    if arcs or not ns.CreateArcs then return end
+    if arcs then return end
     local f = CreateFrame("Frame", ARCS, UIParent)
     f:SetFrameStrata("LOW")
     f:SetSize(300, 300)
     f:EnableMouse(false)
-    f.ring = ns.CreateArcs(f, 300)
-    f.ring:SetPoint("CENTER")
-    local function Number()
+    -- one curved bar: the dark track, and a status bar that fills upward
+    local function Bar(side, point)
+        local back = f:CreateTexture(nil, "BACKGROUND")
+        back:SetTexture(MEDIA .. "arc_back_" .. side)
+        back:SetVertexColor(0.05, 0.04, 0.03, 0.7)
+        back:SetPoint(point)
+        local bar = CreateFrame("StatusBar", nil, f)
+        bar:SetPoint(point)
+        bar:SetStatusBarTexture(MEDIA .. "arc_fill_" .. side)
+        bar:SetOrientation("VERTICAL")
+        bar:SetMinMaxValues(0, 1)
+        bar:SetValue(1)
+        bar:EnableMouse(false)
+        bar.back = back
+        return bar
+    end
+    f.healthBar, f.powerBar = Bar("l", "LEFT"), Bar("r", "RIGHT")
+    f.healthBar:SetStatusBarColor(0.25, 0.68, 0.36)
+    local function Number(bar)
         local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         local font = fs:GetFont()
-        if font then fs:SetFont(font, 11, "OUTLINE") end
+        if font then fs:SetFont(font, 10, "OUTLINE") end
+        fs:SetPoint("TOP", bar, "BOTTOM", 0, -2)
         return fs
     end
-    f.health, f.power = Number(), Number()
+    f.health, f.power = Number(f.healthBar), Number(f.powerBar)
 
     -- /ibui immersive move
     f.hint = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
