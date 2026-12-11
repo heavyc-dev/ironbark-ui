@@ -12,7 +12,8 @@
 --      frame. They are drawn with your own frame's bars: the same fill
 --      texture and colors, read from it, in the same rounded bronze edge.
 --      Heals on their way show past the health bar's fill, and the mana
---      a spell you are casting will cost is marked on the mana bar.
+--      a spell you are casting will cost is marked on the mana bar. Your
+--      HoT icons (and the shaman's shock timer) sit above the health bar.
 --    * Target: its name over one wide health bar at the top middle, like a
 --      boss bar, in place of the target frame; the target's own nameplate
 --      is hidden (the others stay).
@@ -45,7 +46,7 @@ local GROUPS = {
     { wake = "shift", linger = 0.2, frames = { "MultiBarBottomLeft" } },
     { wake = "ctrl", linger = 0.2, frames = { "MultiBarBottomRight" } },
     { wake = "drag", frames = { "MultiBarRight", "MultiBarLeft", "MultiBar5", "MultiBar6", "MultiBar7" } },
-    { never = true, frames = { "PlayerFrame", "IronbarkUISelfCircle", "IronbarkUIPet", "IronbarkShockCooldown",
+    { never = true, frames = { "PlayerFrame", "IronbarkUISelfCircle", "IronbarkUIPet",
         "TargetFrame", "IronbarkUITargetCircle", "IronbarkUIToT" } },
     { frames = { "MicroMenuContainer", "BagsBar", "IronbarkBagBarToggle" } },
     { frames = { "BuffFrame", "DebuffFrame" } },
@@ -178,6 +179,47 @@ local function NewBar(parent)
     return bar
 end
 
+-- A unit's health / power onto a bar. As a percent from the game where it
+-- offers one (that works on hidden values, as the party circles do); else
+-- the plain numbers, each call on its own so one refusal doesn't stop the other.
+local SCALE100 = CurveConstants and CurveConstants.ScaleTo100
+
+local function FeedHealth(bar, unit)
+    if UnitHealthPercent and SCALE100 and pcall(function()
+        local v = UnitHealthPercent(unit, true, SCALE100)
+        bar:SetMinMaxValues(0, 100)
+        bar:SetValue(v)
+    end) then
+        return
+    end
+    pcall(function() bar:SetMinMaxValues(0, UnitHealthMax(unit)) end)
+    pcall(function() bar:SetValue(UnitHealth(unit)) end)
+end
+
+local function FeedPower(bar, unit, pType)
+    if UnitPowerPercent and SCALE100 and pcall(function()
+        local v = UnitPowerPercent(unit, pType, false, SCALE100)
+        bar:SetMinMaxValues(0, 100)
+        bar:SetValue(v)
+    end) then
+        return
+    end
+    pcall(function() bar:SetMinMaxValues(0, UnitPowerMax(unit, pType)) end)
+    pcall(function() bar:SetValue(UnitPower(unit, pType)) end)
+end
+
+-- a light look again a few times a second while a bar is up, for anything
+-- the events missed
+local function Poll(frame, fn)
+    local t = 0
+    frame:SetScript("OnUpdate", function(_, elapsed)
+        t = t + elapsed
+        if t < 0.2 then return end
+        t = 0
+        fn()
+    end)
+end
+
 -- A second bar riding on a bar's fill edge, on the same scale and clipped to
 -- the bar, so the game's values go in as they are (no sums):
 --   "after": from the fill's end onward (heals on their way; a bar that
@@ -219,10 +261,10 @@ end
 local function FeedHeal(bar, unit)
     local rider = bar.heal
     if not rider then return end
+    pcall(function() rider:SetMinMaxValues(0, UnitHealthMax(unit)) end)
     local ok = pcall(function()
         local v = UnitGetIncomingHeals(unit)
         if not isSecret(v) and type(v) ~= "number" then v = 0 end
-        rider:SetMinMaxValues(0, UnitHealthMax(unit))
         rider:SetValue(v)
     end)
     if not ok then rider:SetValue(0) end
@@ -268,6 +310,7 @@ local function PlaceBars()
     local each = (w - BAR_GAP) / 2
     bars.health:SetSize(each, BAR_H)
     bars.power:SetSize(each, BAR_H)
+    if ns.PlaceHots then C_Timer.After(0, ns.PlaceHots) end -- the HoT row follows
 end
 
 -- what the spell you are casting costs of the power your bar shows (it may be
@@ -280,6 +323,12 @@ local function CostOf(spellID)
     for _, c in ipairs(costs or {}) do
         if not isSecret(c.type) and c.type == pType then return c.cost end
     end
+end
+
+-- where your own HoT row goes while the interface part is on (nil: under
+-- your own frame, as usual)
+function ns.ImmersiveHotAnchor()
+    if bars and bars:IsShown() and HudWanted() then return bars.hotSpot end
 end
 
 local function UpdateBars()
@@ -297,21 +346,13 @@ local function UpdateBars()
         bars.power:SetStatusBarColor(c.r or MANA.r, c.g or MANA.g, c.b or MANA.b)
     end
     -- (the bars and numbers take the game's values as they are, hidden ones too)
-    pcall(function()
-        bars.health:SetMinMaxValues(0, UnitHealthMax("player"))
-        bars.health:SetValue(UnitHealth("player"))
-    end)
-    pcall(function()
-        bars.power:SetMinMaxValues(0, UnitPowerMax("player", pType))
-        bars.power:SetValue(UnitPower("player", pType))
-    end)
+    FeedHealth(bars.health, "player")
+    FeedPower(bars.power, "player", pType)
     FeedHeal(bars.health, "player")
     local cost = bars.power.cost
-    if cost and not pcall(function()
-        cost:SetMinMaxValues(0, UnitPowerMax("player", pType))
-        cost:SetValue(castCost == nil and 0 or castCost)
-    end) then
-        cost:SetValue(0)
+    if cost then
+        pcall(function() cost:SetMinMaxValues(0, UnitPowerMax("player", pType)) end)
+        if castCost == nil or not pcall(function() cost:SetValue(castCost) end) then cost:SetValue(0) end
     end
     if not pcall(function() bars.health.text:SetFormattedText("%s", Abbrev(UnitHealth("player"))) end) then
         bars.health.text:SetText("")
@@ -363,8 +404,13 @@ local function BuildBars()
         pcall(f.RegisterUnitEvent, f, e, "player")
     end
     f:RegisterEvent("PLAYER_ENTERING_WORLD")
+    -- your HoT icons (Buffs.lua) hang from here: a row above the health bar's left end
+    f.hotSpot = CreateFrame("Frame", nil, f)
+    f.hotSpot:SetSize(1, 1)
+    f.hotSpot:SetPoint("BOTTOMLEFT", f.health, "TOPLEFT", 0, 34)
     f:Hide()
     bars = f
+    Poll(f, UpdateBars)
 end
 
 -------------------------------------------------------------------------------
@@ -372,7 +418,6 @@ end
 --  only (no clicks), so it comes and goes in combat like any other frame.
 -------------------------------------------------------------------------------
 local targetBar
-local SCALE100 = CurveConstants and CurveConstants.ScaleTo100
 
 local function UpdateTarget()
     local f = targetBar
@@ -383,6 +428,7 @@ local function UpdateTarget()
     end
     f:Show()
     local hb = f.health
+    FeedHealth(hb, "target")
     -- drawn as on the game's own target frame: its bar's texture and color
     -- (hostile / friendly, or the class with class colors on). Where that
     -- can't be read: your own bar's texture, colored here.
@@ -453,6 +499,7 @@ local function BuildTarget()
     f:RegisterEvent("PLAYER_ENTERING_WORLD")
     f:Hide()
     targetBar = f
+    Poll(f, UpdateTarget)
 end
 
 -------------------------------------------------------------------------------
@@ -581,6 +628,7 @@ local function HudOff()
         Paint(g)
     end
     if bars then bars:Hide() end
+    if ns.PlaceHots then ns.PlaceHots() end -- the HoT row back under your own frame
     if ns.ChatActivity and ns.db.chatPolish then ns.ChatActivity() end -- chat back, on its usual timer
     if ns.QuestHover then ns.QuestHover() end                          -- the tracker's own fade takes over
 end

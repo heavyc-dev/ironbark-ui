@@ -944,6 +944,9 @@ local function PlaceEngineHots()
         -- under the frame's left side; raid frames: inside the health bar's
         -- top-right corner
         local anchor = (e.raid and m.healthBar) or m.manabar or (ns.PartyFoot and ns.PartyFoot(m)) or m
+        -- immersive mode: your own row sits above its health bar instead
+        local spot = m == PlayerFrame and ns.ImmersiveHotAnchor and ns.ImmersiveHotAnchor()
+        if spot and spot:GetLeft() then anchor = spot end
         local x, y
         if e.raid then
             x, y = anchor:GetRight(), anchor:GetTop()
