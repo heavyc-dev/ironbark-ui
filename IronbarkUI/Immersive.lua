@@ -34,9 +34,9 @@ local LINGER = 4          -- seconds a group stays after its reason is gone
 local FADE_IN, FADE_OUT = 0.15, 0.6
 local ZOOM = 6            -- camera distance in immersive mode (yards)
 local BARS = "IronbarkImmersiveBars"
-local BAR_H, BAR_GAP = 22, 56 -- the bars' height; the space between them (their numbers sit in it)
+local BAR_H, BAR_GAP = 20, 40 -- the bars' height; the space between them
 local Abbrev = AbbreviateNumbers or function(v) return v end
-local TARGET_W, TARGET_H = 560, 26 -- the target's bar at the top middle
+local TARGET_W, TARGET_H = 440, 66 -- the target's block at the top middle
 
 -- wake: the reason (see Engaged) a group shows without the mouse;
 -- never: not under the mouse either; linger: its own time to stay
@@ -151,32 +151,76 @@ local function HudCVars()
 end
 
 local bars
-local BRONZE, MANA = { 0.62, 0.5, 0.3 }, { r = 0.25, g = 0.5, b = 0.85 }
+-- the party blocks' measures (PartyBlocks.lua): one bar on its own, and a
+-- whole block (name plate, health, power)
+local ONE = { edge = 3, seam = 0, outline = 12, plate = false }
+local BLOCK = { edge = 3, seam = 5, outline = 12, plate = true, powerShare = 0.22 }
 
--- A bar in the look of your own frame's bars: dark behind, and the rounded
--- bronze edge (the tooltip border) over it so the square corners sit under
--- the curve.
+-- text goes on this, over a block's outlines
+local function Top(f)
+    local t = CreateFrame("Frame", nil, f)
+    t:SetAllPoints()
+    t:SetFrameLevel(f:GetFrameLevel() + 8)
+    t:EnableMouse(false)
+    return t
+end
+
+-- a bar's number, in the font the game's own bar text uses
+local function BarText(top, bar)
+    local t = top:CreateFontString(nil, "OVERLAY", TextStatusBarText and "TextStatusBarText" or "GameFontHighlightSmall")
+    t:SetPoint("CENTER", bar, "CENTER", 0, 0)
+    return t
+end
+
+-- One bar drawn by the same code as the party blocks, the target of target
+-- and the pet frame: the game's bar texture, dark behind it, the rounded
+-- bronze outline around it. Returns the status bar; bar.block is its frame.
 local function NewBar(parent)
-    local K = ns.BlockKit or {}
-    local bar = CreateFrame("StatusBar", nil, parent)
-    if K.BAR then bar:SetStatusBarTexture(K.BAR) end
+    local K = ns.BlockKit
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(200, BAR_H + 2 * ONE.edge)
+    f:EnableMouse(false)
+    local m = { st = ONE, edge = ONE.edge, seam = 0, plate = 0, health = BAR_H, power = 0 }
+    K.Decorate(f, m)
+    local bar = CreateFrame("StatusBar", nil, f)
+    bar:EnableMouse(false)
+    K.PlaceBars(f, bar, nil, m)
     bar:SetMinMaxValues(0, 1)
     bar:SetValue(1)
-    bar:EnableMouse(false)
-    local bg = bar:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(0.06, 0.05, 0.03, 0.9)
-    local edge = CreateFrame("Frame", nil, bar, BackdropTemplateMixin and "BackdropTemplate" or nil)
-    edge:EnableMouse(false)
-    edge:SetPoint("TOPLEFT", -4, 4)
-    edge:SetPoint("BOTTOMRIGHT", 4, -4)
-    edge:SetFrameLevel(bar:GetFrameLevel() + 2)
-    if edge.SetBackdrop and K.ROUND then
-        edge:SetBackdrop({ edgeFile = K.ROUND, edgeSize = 14 })
-        edge:SetBackdropBorderColor(BRONZE[1], BRONZE[2], BRONZE[3])
-    end
-    bar.edge = edge
+    bar.block = f
+    bar.text = BarText(Top(f), bar)
     return bar
+end
+
+-- a unit's health bar color, as on the other Ironbark frames: players in
+-- their class color, everyone else in the game's hostile / neutral /
+-- friendly color, grey once dead
+local function HealthColor(bar, unit)
+    local okP, isPlayer = pcall(UnitIsPlayer, unit)
+    local okD, dead = pcall(UnitIsDeadOrGhost, unit)
+    local class
+    if okP and not isSecret(isPlayer) and isPlayer then
+        local ok, _, token = pcall(UnitClass, unit)
+        if ok and token and not isSecret(token) then class = token end
+    end
+    local cc = class and ((C_ClassColor and C_ClassColor.GetClassColor(class)) or (RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]))
+    if okD and not isSecret(dead) and dead then
+        bar:SetStatusBarColor(0.5, 0.5, 0.5)
+    elseif cc then
+        bar:SetStatusBarColor(cc.r, cc.g, cc.b)
+    elseif not pcall(function() bar:SetStatusBarColor(UnitSelectionColor(unit)) end) then
+        bar:SetStatusBarColor(0.9, 0.1, 0.1)
+    end
+    return class
+end
+
+-- a unit's power onto a bar, in that power's color; returns its type
+local function PowerOf(bar, unit)
+    local ok, pType, token = pcall(UnitPowerType, unit)
+    if not ok or isSecret(pType) then pType, token = 0, "MANA" end
+    if isSecret(token) then token = nil end
+    bar:SetStatusBarColor(ns.BlockKit.PowerColor(token or "MANA"))
+    return pType
 end
 
 -- A unit's health / power onto a bar. As a percent from the game where it
@@ -270,25 +314,6 @@ local function FeedHeal(bar, unit)
     if not ok then rider:SetValue(0) end
 end
 
--- the fill of one of your own frame's bars (PlayerFrame.healthbar / manabar)
--- onto ours: its texture (an atlas or a file) and, with color, its color.
--- Returns false when it couldn't be read.
-local function CopyFill(bar, from, color)
-    return pcall(function()
-        local tex = from:GetStatusBarTexture()
-        local atlas = tex.GetAtlas and tex:GetAtlas()
-        local want = (atlas and atlas ~= "") and atlas or tex:GetTexture()
-        if not want then error("no texture") end
-        if bar.fill ~= want then
-            bar.fill = want
-            bar:SetStatusBarTexture(want)
-            AnchorRider(bar, bar.heal)
-            AnchorRider(bar, bar.cost)
-        end
-        if color then bar:SetStatusBarColor(from:GetStatusBarColor()) end
-    end)
-end
-
 -- above Action Bar 1 (the top row of the stack) and as wide; with the
 -- controller HUD up instead, a fixed spot above the bottom middle
 local function PlaceBars()
@@ -306,10 +331,11 @@ local function PlaceBars()
         bars:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, UIParent:GetHeight() * 0.24)
     end
     w = math.max(420, w * 1.15) -- a little past the row's ends
-    bars:SetSize(w, BAR_H)
+    local h = BAR_H + 2 * ONE.edge
+    bars:SetSize(w, h)
     local each = (w - BAR_GAP) / 2
-    bars.health:SetSize(each, BAR_H)
-    bars.power:SetSize(each, BAR_H)
+    bars.health.block:SetSize(each, h)
+    bars.power.block:SetSize(each, h)
     if ns.PlaceHots then C_Timer.After(0, ns.PlaceHots) end -- the HoT row follows
 end
 
@@ -333,18 +359,10 @@ end
 
 local function UpdateBars()
     if not bars or not bars:IsShown() then return end
-    local pType = UnitPowerType("player")
-    if isSecret(pType) then pType = 0 end
-    local own = PlayerFrame
-    -- drawn as on your own frame (class-colored health included); else the
-    -- game's bar texture in green and the power's color
-    if not (own and own.healthbar and CopyFill(bars.health, own.healthbar, true)) then
-        bars.health:SetStatusBarColor(0.25, 0.68, 0.36)
-    end
-    if not (own and own.manabar and CopyFill(bars.power, own.manabar, true)) then
-        local c = pType ~= 0 and PowerBarColor and PowerBarColor[pType] or MANA
-        bars.power:SetStatusBarColor(c.r or MANA.r, c.g or MANA.g, c.b or MANA.b)
-    end
+    -- health in your class color with class colors on, else the game's
+    -- green; power in its own color
+    if ns.db.classColors then HealthColor(bars.health, "player") else bars.health:SetStatusBarColor(0, 1, 0) end
+    local pType = PowerOf(bars.power, "player")
     -- (the bars and numbers take the game's values as they are, hidden ones too)
     FeedHealth(bars.health, "player")
     FeedPower(bars.power, "player", pType)
@@ -370,15 +388,11 @@ local function BuildBars()
     f:EnableMouse(false)
     local function Bar(point, reverse)
         local bar = NewBar(f)
-        bar:SetPoint(point)
+        bar.block:SetPoint(point)
         if reverse and bar.SetReverseFill then bar:SetReverseFill(true) end
-        bar.text = bar.edge:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        local font = bar.text:GetFont()
-        if font then bar.text:SetFont(font, 13, "OUTLINE") end
         return bar
     end
-    -- health fills toward the middle from the left, mana from the right;
-    -- each number sits at its bar's inner end
+    -- health fills toward the middle from the left, mana from the right
     f.health, f.power = Bar("LEFT"), Bar("RIGHT", true)
     f.health.heal = Rider(f.health, "after", 0.45, 1, 0.6, 0.55)
     AnchorRider(f.health, f.health.heal)
@@ -386,8 +400,6 @@ local function BuildBars()
         f.power.cost = Rider(f.power, "inside", 1, 1, 1, 0.45)
         AnchorRider(f.power, f.power.cost)
     end
-    f.health.text:SetPoint("LEFT", f.health, "RIGHT", 7, 0)
-    f.power.text:SetPoint("RIGHT", f.power, "LEFT", -7, 0)
 
     f:SetScript("OnEvent", function(_, event, _, _, spellID)
         if event == "UNIT_SPELLCAST_START" then
@@ -414,8 +426,9 @@ local function BuildBars()
 end
 
 -------------------------------------------------------------------------------
---  The target: name over one wide health bar at the top middle. Display
---  only (no clicks), so it comes and goes in combat like any other frame.
+--  The target: one wide block at the top middle, the same block as a party
+--  member's (name plate with the class crest and level, health, power).
+--  Display only (no clicks), so it comes and goes in combat like any frame.
 -------------------------------------------------------------------------------
 local targetBar
 
@@ -429,37 +442,18 @@ local function UpdateTarget()
     f:Show()
     local hb = f.health
     FeedHealth(hb, "target")
-    -- drawn as on the game's own target frame: its bar's texture and color
-    -- (hostile / friendly, or the class with class colors on). Where that
-    -- can't be read: your own bar's texture, colored here.
-    local own = TargetFrame and TargetFrame.healthbar
-    if not (own and CopyFill(hb, own, true)) then
-        if PlayerFrame and PlayerFrame.healthbar then CopyFill(hb, PlayerFrame.healthbar) end
-        local okP, isPlayer = pcall(UnitIsPlayer, "target")
-        local okD, dead = pcall(UnitIsDeadOrGhost, "target")
-        local cc
-        if okP and not isSecret(isPlayer) and isPlayer then
-            local ok, _, token = pcall(UnitClass, "target")
-            if ok and token and not isSecret(token) then cc = RAID_CLASS_COLORS and RAID_CLASS_COLORS[token] end
-        end
-        if okD and not isSecret(dead) and dead then
-            hb:SetStatusBarColor(0.5, 0.5, 0.5)
-        elseif cc then
-            hb:SetStatusBarColor(cc.r, cc.g, cc.b)
-        elseif not pcall(function() hb:SetStatusBarColor(UnitSelectionColor("target")) end) then
-            hb:SetStatusBarColor(0.9, 0.1, 0.1)
-        end
-    end
+    ns.BlockKit.ShowClass(f.classIcon, HealthColor(hb, "target"))
     FeedHeal(hb, "target")
-    -- "Mottled Boar", its level after it in the difficulty color
+    FeedPower(f.power, "target", PowerOf(f.power, "target"))
     pcall(f.name.SetText, f.name, UnitName("target"))
+    local lt = f.lvl.text
     local okL, lvl = pcall(UnitLevel, "target")
     if okL and lvl and not isSecret(lvl) then
         local c = lvl > 0 and GetQuestDifficultyColor and GetQuestDifficultyColor(lvl) or { r = 1, g = 0.1, b = 0.1 }
-        f.level:SetText(lvl > 0 and lvl or "??")
-        f.level:SetTextColor(c.r, c.g, c.b)
+        lt:SetText(lvl > 0 and lvl or "??")
+        lt:SetTextColor(c.r, c.g, c.b)
     else
-        f.level:SetText("")
+        lt:SetText("")
     end
     if not (UnitHealthPercent and SCALE100
         and pcall(function() f.percent:SetFormattedText("%d%%", UnitHealthPercent("target", true, SCALE100)) end)) then
@@ -469,30 +463,37 @@ end
 
 local function BuildTarget()
     if targetBar then return end
+    local K = ns.BlockKit
     local f = CreateFrame("Frame", "IronbarkImmersiveTarget", UIParent)
     f:SetFrameStrata("LOW")
     f:SetSize(TARGET_W, TARGET_H)
-    f:SetPoint("TOP", UIParent, "TOP", 0, -64)
+    f:SetPoint("TOP", UIParent, "TOP", 0, -48)
     f:EnableMouse(false)
-    local hb = NewBar(f)
-    hb:SetAllPoints()
+    local m = K.Metrics(TARGET_H, BLOCK)
+    K.Decorate(f, m)
+    local hb = CreateFrame("StatusBar", nil, f)
+    f.power = CreateFrame("StatusBar", nil, f)
+    K.PlaceBars(f, hb, f.power, m)
+    hb:SetMinMaxValues(0, 1)
+    f.power:SetMinMaxValues(0, 1)
     hb.heal = Rider(hb, "after", 0.45, 1, 0.6, 0.55)
     AnchorRider(hb, hb.heal)
     f.health = hb
-    f.name = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    local nameFont = f.name:GetFont()
-    if nameFont then f.name:SetFont(nameFont, 18, "OUTLINE") end
-    f.name:SetPoint("BOTTOM", f, "TOP", 0, 8)
-    f.level = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    f.level:SetPoint("LEFT", f.name, "RIGHT", 6, 0)
-    f.percent = hb.edge:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    local font = f.percent:GetFont()
-    if font then f.percent:SetFont(font, 13, "OUTLINE") end
-    f.percent:SetPoint("CENTER")
+    -- the name in gold on the plate, a size up from a party block's
+    f.name = f:CreateFontString(nil, "OVERLAY")
+    K.StyleName(f.name, f, nil, m)
+    if GameFontNormal then f.name:SetFontObject(GameFontNormal) end
+    f.classIcon = K.ClassIcon(f)
+    K.PlaceClass(f.classIcon, f, m)
+    f.lvl = CreateFrame("Frame", nil, f)
+    f.lvl:SetFrameLevel(f:GetFrameLevel() + 8)
+    f.lvl.text = f.lvl:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    K.PlaceLevel(f.lvl, f, m)
+    f.percent = BarText(Top(f), hb)
 
     f:SetScript("OnEvent", UpdateTarget)
     for _, e in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_NAME_UPDATE", "UNIT_FACTION", "UNIT_LEVEL",
-        "UNIT_HEAL_PREDICTION" }) do
+        "UNIT_HEAL_PREDICTION", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER" }) do
         pcall(f.RegisterUnitEvent, f, e, "target")
     end
     f:RegisterEvent("PLAYER_TARGET_CHANGED")
