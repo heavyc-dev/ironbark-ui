@@ -8,9 +8,9 @@
 --    * One row of buttons: Action Bar 1. The Shift and Ctrl rows show only
 --      while that key is held (or under the mouse, or while you drag a spell).
 --    * Your health and mana: two slim bars just above that row, health to
---      the left of the middle and mana to the right (the game's bar texture
---      in a bronze edge, like Ironbark's other frames), in place of your
---      own frame.
+--      the left of the middle and mana to the right, in place of your own
+--      frame. They are drawn with your own frame's bars: the same fill
+--      texture and colors, read from it, in the same rounded bronze edge.
 --    * Target: its name over one wide health bar at the top middle, like a
 --      boss bar, in place of the target frame; the target's own nameplate
 --      is hidden (the others stay).
@@ -30,7 +30,7 @@ local LINGER = 4          -- seconds a group stays after its reason is gone
 local FADE_IN, FADE_OUT = 0.15, 0.6
 local ZOOM = 6            -- camera distance in immersive mode (yards)
 local BARS = "IronbarkImmersiveBars"
-local BAR_H, BAR_GAP = 12, 40 -- the bars' height; the space between them (their numbers sit in it)
+local BAR_H, BAR_GAP = 14, 44 -- the bars' height; the space between them (their numbers sit in it)
 local Abbrev = AbbreviateNumbers or function(v) return v end
 
 -- wake: the reason (see Engaged) a group shows without the mouse;
@@ -149,6 +149,49 @@ end
 local bars
 local BRONZE, MANA = { 0.62, 0.5, 0.3 }, { r = 0.25, g = 0.5, b = 0.85 }
 
+-- A bar in the look of your own frame's bars: dark behind, and the rounded
+-- bronze edge (the tooltip border) over it so the square corners sit under
+-- the curve.
+local function NewBar(parent)
+    local K = ns.BlockKit or {}
+    local bar = CreateFrame("StatusBar", nil, parent)
+    if K.BAR then bar:SetStatusBarTexture(K.BAR) end
+    bar:SetMinMaxValues(0, 1)
+    bar:SetValue(1)
+    bar:EnableMouse(false)
+    local bg = bar:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0.06, 0.05, 0.03, 0.9)
+    local edge = CreateFrame("Frame", nil, bar, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    edge:EnableMouse(false)
+    edge:SetPoint("TOPLEFT", -3, 3)
+    edge:SetPoint("BOTTOMRIGHT", 3, -3)
+    edge:SetFrameLevel(bar:GetFrameLevel() + 2)
+    if edge.SetBackdrop and K.ROUND then
+        edge:SetBackdrop({ edgeFile = K.ROUND, edgeSize = 10 })
+        edge:SetBackdropBorderColor(BRONZE[1], BRONZE[2], BRONZE[3])
+    end
+    bar.edge = edge
+    return bar
+end
+
+-- the fill of one of your own frame's bars (PlayerFrame.healthbar / manabar)
+-- onto ours: its texture (an atlas or a file) and, with color, its color.
+-- Returns false when it couldn't be read.
+local function CopyFill(bar, from, color)
+    return pcall(function()
+        local tex = from:GetStatusBarTexture()
+        local atlas = tex.GetAtlas and tex:GetAtlas()
+        local want = (atlas and atlas ~= "") and atlas or tex:GetTexture()
+        if not want then error("no texture") end
+        if bar.fill ~= want then
+            bar.fill = want
+            bar:SetStatusBarTexture(want)
+        end
+        if color then bar:SetStatusBarColor(from:GetStatusBarColor()) end
+    end)
+end
+
 -- above Action Bar 1 (the top row of the stack) and as wide; with the
 -- controller HUD up instead, a fixed spot above the bottom middle
 local function PlaceBars()
@@ -176,8 +219,16 @@ local function UpdateBars()
     if not bars or not bars:IsShown() then return end
     local pType = UnitPowerType("player")
     if isSecret(pType) then pType = 0 end
-    local c = pType ~= 0 and PowerBarColor and PowerBarColor[pType] or MANA
-    bars.power:SetStatusBarColor(c.r or MANA.r, c.g or MANA.g, c.b or MANA.b)
+    local own = PlayerFrame
+    -- drawn as on your own frame (class-colored health included); else the
+    -- game's bar texture in green and the power's color
+    if not (own and own.healthbar and CopyFill(bars.health, own.healthbar, true)) then
+        bars.health:SetStatusBarColor(0.25, 0.68, 0.36)
+    end
+    if not (own and own.manabar and CopyFill(bars.power, own.manabar, true)) then
+        local c = pType ~= 0 and PowerBarColor and PowerBarColor[pType] or MANA
+        bars.power:SetStatusBarColor(c.r or MANA.r, c.g or MANA.g, c.b or MANA.b)
+    end
     -- (the bars and numbers take the game's values as they are, hidden ones too)
     pcall(function()
         bars.health:SetMinMaxValues(0, UnitHealthMax("player"))
@@ -201,24 +252,11 @@ local function BuildBars()
     f:SetFrameStrata("LOW")
     f:SetSize(520, BAR_H)
     f:EnableMouse(false)
-    local texture = ns.BlockKit and ns.BlockKit.BAR
-    -- one bar: dark inset, the game's bar texture, a thin bronze edge
     local function Bar(point, reverse)
-        local bar = CreateFrame("StatusBar", nil, f)
+        local bar = NewBar(f)
         bar:SetPoint(point)
-        if texture then bar:SetStatusBarTexture(texture) end
         if reverse and bar.SetReverseFill then bar:SetReverseFill(true) end
-        bar:SetMinMaxValues(0, 1)
-        bar:SetValue(1)
-        bar:EnableMouse(false)
-        local bg = bar:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints()
-        bg:SetColorTexture(0.06, 0.05, 0.03, 0.8)
-        local edge = bar:CreateTexture(nil, "BACKGROUND", nil, -1)
-        edge:SetPoint("TOPLEFT", -1, 1)
-        edge:SetPoint("BOTTOMRIGHT", 1, -1)
-        edge:SetColorTexture(BRONZE[1], BRONZE[2], BRONZE[3], 0.9)
-        bar.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        bar.text = bar.edge:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         local font = bar.text:GetFont()
         if font then bar.text:SetFont(font, 10, "OUTLINE") end
         return bar
@@ -226,9 +264,8 @@ local function BuildBars()
     -- health fills toward the middle from the left, mana from the right;
     -- each number sits at its bar's inner end
     f.health, f.power = Bar("LEFT"), Bar("RIGHT", true)
-    f.health:SetStatusBarColor(0.25, 0.68, 0.36)
-    f.health.text:SetPoint("LEFT", f.health, "RIGHT", 3, 0)
-    f.power.text:SetPoint("RIGHT", f.power, "LEFT", -3, 0)
+    f.health.text:SetPoint("LEFT", f.health, "RIGHT", 5, 0)
+    f.power.text:SetPoint("RIGHT", f.power, "LEFT", -5, 0)
 
     f:SetScript("OnEvent", UpdateBars)
     for _, e in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT",
@@ -256,6 +293,7 @@ local function UpdateTarget()
     end
     f:Show()
     local hb = f.health
+    if PlayerFrame and PlayerFrame.healthbar then CopyFill(hb, PlayerFrame.healthbar) end -- the same fill as yours
     pcall(function()
         hb:SetMinMaxValues(0, UnitHealthMax("target"))
         hb:SetValue(UnitHealth("target"))
@@ -299,25 +337,14 @@ local function BuildTarget()
     f:SetSize(420, 14)
     f:SetPoint("TOP", UIParent, "TOP", 0, -56)
     f:EnableMouse(false)
-    local hb = CreateFrame("StatusBar", nil, f)
+    local hb = NewBar(f)
     hb:SetAllPoints()
-    if ns.BlockKit and ns.BlockKit.BAR then hb:SetStatusBarTexture(ns.BlockKit.BAR) end
-    hb:SetMinMaxValues(0, 1)
-    hb:SetValue(1)
-    hb:EnableMouse(false)
-    local bg = hb:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(0.06, 0.05, 0.03, 0.8)
-    local edge = hb:CreateTexture(nil, "BACKGROUND", nil, -1)
-    edge:SetPoint("TOPLEFT", -1, 1)
-    edge:SetPoint("BOTTOMRIGHT", 1, -1)
-    edge:SetColorTexture(BRONZE[1], BRONZE[2], BRONZE[3], 0.9)
     f.health = hb
     f.name = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     f.name:SetPoint("BOTTOM", f, "TOP", 0, 5)
     f.level = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     f.level:SetPoint("LEFT", f.name, "RIGHT", 6, 0)
-    f.percent = hb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.percent = hb.edge:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     local font = f.percent:GetFont()
     if font then f.percent:SetFont(font, 10, "OUTLINE") end
     f.percent:SetPoint("CENTER")

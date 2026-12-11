@@ -324,7 +324,7 @@ end
 
 -- for SmallFrames.lua
 ns.BlockKit = {
-    TOT = TOT, BAR = BAR, GOLD = GOLD, Metrics = Metrics, Decorate = Decorate, PlaceBars = PlaceBars,
+    TOT = TOT, BAR = BAR, ROUND = ROUND, GOLD = GOLD, Metrics = Metrics, Decorate = Decorate, PlaceBars = PlaceBars,
     StyleName = StyleName, ClassIcon = ClassIcon, ShowClass = ShowClass, PlaceClass = PlaceClass,
     PlaceLevel = PlaceLevel, SetEdgeColor = SetEdgeColor, PowerColor = PowerColor,
 }
