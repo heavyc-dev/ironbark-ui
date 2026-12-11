@@ -443,8 +443,21 @@ local targetBar
 -- level and elite mark. It has its own unit frame rather than one from the
 -- game's shared pool, and isn't registered with the game's nameplate driver,
 -- so nothing of ours gets into the real plates.
-local PLATE, PLATE_SCALE = "IronbarkImmersivePlate", 1.5
-local plate, plateFailed
+local PLATE = "IronbarkImmersivePlate"
+local plate, plateFailed, plateWhy
+
+-- Plates in the world aren't sized by the interface scale: they sit on the
+-- world frame, times the game's nameplate scale settings (the selected
+-- target's included). Ours sits on the interface, so it is scaled to come
+-- out the same size on screen.
+local function PlateScale()
+    local function CV(name) return tonumber(GetCVar(name)) or 1 end
+    local world = WorldFrame and WorldFrame.GetEffectiveScale and WorldFrame:GetEffectiveScale() or 1
+    local ui = UIParent.GetEffectiveScale and UIParent:GetEffectiveScale() or 1
+    local s = world * CV("nameplateGlobalScale") * CV("nameplateSelectedScale") * CV("nameplateMaxScale")
+    if not (ui and ui > 0 and s > 0) then return 1 end
+    return s / ui
+end
 
 local function BuildPlate()
     if plate or plateFailed then return plate end
@@ -454,7 +467,6 @@ local function BuildPlate()
         local f = CreateFrame("Button", PLATE, UIParent, "NamePlateScriptBaseTemplate")
         f:SetFrameStrata("LOW")
         f:EnableMouse(false)
-        f:SetScale(PLATE_SCALE)
         f:SetPoint("TOP", UIParent, "TOP", 0, -20)
         Mixin(f, NamePlateBaseMixin)
         f:Init("NamePlateUnitFrameTemplate", driver)
@@ -466,14 +478,19 @@ local function BuildPlate()
         -- the game's code runs as ours here: an update it refuses in combat
         -- is skipped instead of raising an error
         local onEvent = uf:GetScript("OnEvent")
-        if onEvent then uf:SetScript("OnEvent", function(...) pcall(onEvent, ...) end) end
+        if onEvent then
+            uf:SetScript("OnEvent", function(self, event, ...)
+                local good, err = pcall(onEvent, self, event, ...)
+                if not good and not f.refused then f.refused = tostring(event) .. ": " .. tostring(err) end
+            end)
+        end
         f:Hide()
         return f
     end)
     if ok and f then
         plate = f
     else
-        plateFailed = true
+        plateFailed, plateWhy = true, tostring(f)
         if _G[PLATE] then _G[PLATE]:Hide() end
     end
     return plate
@@ -492,8 +509,9 @@ local function ShowPlate(fresh)
     local f = BuildPlate()
     if not f then return false end
     if f.live and not fresh then return true end
-    local ok = pcall(function()
+    local ok, why = pcall(function()
         local driver = NamePlateDriverFrame
+        f:SetScale(PlateScale())
         local style = CVarCallbackRegistry:GetCVarNumberOrDefault("nameplateStyle")
         local scale = driver:GetNamePlateScale(style)
         f:SetSize(driver:GetNamePlateWidth(style, scale), driver:GetNamePlateHeight(style, scale))
@@ -502,12 +520,29 @@ local function ShowPlate(fresh)
         f:Show()
     end)
     if not ok then -- this client won't have it: the block below from now on
-        plateFailed, plate = true, nil
+        plateFailed, plateWhy, plate = true, tostring(why), nil
         f:Hide()
         return false
     end
     f.live = true
     return true
+end
+
+-- /ibui plate: which of the two is in use, and why
+function ns.PlateStatus()
+    if not ns.db.immersivePlate then
+        ns.Print("%s", "Immersive target: the block (the nameplate option is off).")
+    elseif plateFailed then
+        ns.Print("%s", "Immersive target: the block. The game's nameplate couldn't be built: " .. tostring(plateWhy))
+    elseif not plate then
+        ns.Print("%s", "Immersive target: the nameplate, not built yet (turn immersive mode on and pick a target).")
+    else
+        local w, h = plate:GetSize()
+        ns.Print("%s", ("Immersive target: the game's nameplate, %s, %dx%d at scale %.2f, style %s.%s"):format(
+            plate.live and "showing" or "hidden", w or 0, h or 0, plate:GetScale() or 0,
+            tostring(GetCVar("nameplateStyle")),
+            plate.refused and (" An update was refused: " .. plate.refused) or ""))
+    end
 end
 
 local function UpdateTarget(_, event)

@@ -306,6 +306,7 @@ local HELP = {
     { "/ibui debug", "save diagnostics (then /reload)" },
     { "/ibui trace", "turn the game's taint log on or off (for blocked-action reports)" },
     { "/ibui bars", "save what's on every action slot (then /reload)" },
+    { "/ibui plate", "immersive mode: say how the target at the top is being drawn" },
     { "/ibui spells", "save your spellbook: known spells and the ones to come (then /reload)" },
     { "/ibui pad", "save how the game's controller mode is set up (then /reload)" },
     { "/ibui reset", "Ironbark's options back to defaults (keeps your saved copies)" },
@@ -364,6 +365,8 @@ SlashCmdList.IRONBARKUI = function(msg)
         if arg == "undo" then ns.UndoArrange() else StaticPopup_Show("IRONBARKUI_ARRANGE") end
     elseif cmd == "controller" then
         if arg == "undo" then ns.UndoArrangePad() else StaticPopup_Show("IRONBARKUI_PADARRANGE") end
+    elseif cmd == "plate" then
+        if ns.PlateStatus then ns.PlateStatus() end
     elseif cmd == "spells" then
         local ok, err = pcall(ns.DumpSpells)
         if not ok then ns.Print("Couldn't save the spellbook: %s", tostring(err)) end
