@@ -64,18 +64,30 @@ function ns.DumpPad()
         tostring(GetActionBarPage and GetActionBarPage()),
         tostring(GetBonusBarOffset and GetBonusBarOffset()))
 
-    -- 2. every setting with "pad" in its name
-    if C_Console and C_Console.GetAllCommands then
-        local cvars = {}
-        for _, c in ipairs(C_Console.GetAllCommands()) do
+    -- 2. every setting with "pad" in its name (plus the known ones, in case the
+    -- list of settings isn't available)
+    do
+        local seen, cvars = {}, {}
+        local function Try(n)
+            if seen[n] then return end
+            seen[n] = true
+            local ok, value = pcall(GetCVar, n)
+            if ok and value ~= nil then cvars[#cvars + 1] = n .. "=" .. tostring(value) end
+        end
+        local all = (C_Console and C_Console.GetAllCommands and C_Console.GetAllCommands())
+            or (ConsoleGetAllCommands and ConsoleGetAllCommands()) or {}
+        for _, c in ipairs(all) do
             local n = c.command
-            if n and n:lower():find("pad") and not n:lower():find("numpad") then
-                local ok, value = pcall(GetCVar, n)
-                if ok and value ~= nil then cvars[#cvars + 1] = n .. "=" .. tostring(value) end
-            end
+            if n and n:lower():find("pad") and not n:lower():find("numpad") then Try(n) end
+        end
+        for _, n in ipairs({ "GamePadEnable", "GamePadEmulateShift", "GamePadEmulateCtrl", "GamePadEmulateAlt",
+            "GamePadEmulateEsc", "GamePadCursorLeftClick", "GamePadCursorRightClick", "GamePadCameraYawSpeed",
+            "GamePadCameraPitchSpeed", "GamePadFaceButtons", "GamePadOverlapMouse", "GamePadAnalogMovement",
+            "GamePadSingleActiveID", "GamePadCursorAutoEnable", "GamePadTouchCursorEnable" }) do
+            Try(n)
         end
         table.sort(cvars)
-        add("cvars (%d): %s", #cvars, table.concat(cvars, " "))
+        add("cvars (%d of %d settings listed): %s", #cvars, #all, table.concat(cvars, " "))
     end
 
     -- 3. controller buttons bound to commands (PAD1, SHIFT-PADDUP...; not NUMPAD)
@@ -98,8 +110,8 @@ function ns.DumpPad()
     for name, value in pairs(_G) do
         if type(name) == "string" and type(value) == "table" then
             local low = name:lower()
-            if (low:find("gamepad") or low:find("radial") or low:find("legend") or low:find("footer")
-                or low:find("padhud") or low:find("consolehud")) then
+            if (low:find("gamepad") or low:find("radial") or low:find("inputprompt"))
+                and not name:find("Texture") and not name:find("Text%a*%d*$") then
                 local okIdx, getType = pcall(function() return value.GetObjectType end)
                 local isFrame = okIdx and type(getType) == "function"
                 if isFrame then
@@ -152,6 +164,78 @@ function ns.DumpPad()
     end
     add("frames skipped (secret values): %d", skipped)
     add("visible action buttons: %d%s", found, capped and " (list cut short)" or "")
+
+    -- 6. the gamepad HUD itself: is it on screen, the helpers it is built
+    -- from, and what each of its action buttons holds
+    local function Try(fn)
+        local ok, v = pcall(fn)
+        return ok and tostring(v) or "?"
+    end
+    local hud = GamepadMainActionBarFrame
+    if hud then
+        add("GamepadMainActionBarFrame: shown=%s visible=%s alpha=%s parent=%s", Try(function() return hud:IsShown() end),
+            Try(function() return hud:IsVisible() end), Try(function() return hud:GetAlpha() end),
+            Try(function() return Name(hud:GetParent()) end))
+    else
+        add("GamepadMainActionBarFrame: none")
+    end
+    for _, n in ipairs({ "C_GamepadUI", "C_GamepadTargeting", "GamepadMode", "GamepadActionBarBindingUtil",
+        "GamepadSharedUtility", "GamepadActionBarStyleUtil", "GamepadTargetingState", "EDIT_MODE_GAMEPAD_SYSTEM_MAP" }) do
+        local t = _G[n]
+        if type(t) == "table" then
+            local fns, vals = {}, {}
+            for k, val in pairs(t) do
+                if type(val) == "function" then
+                    fns[#fns + 1] = tostring(k)
+                elseif type(val) ~= "table" then
+                    vals[#vals + 1] = tostring(k) .. "=" .. tostring(val)
+                else
+                    vals[#vals + 1] = tostring(k) .. "={}"
+                end
+            end
+            table.sort(fns)
+            table.sort(vals)
+            add("%s functions: %s", n, table.concat(fns, " "))
+            if #vals > 0 then add("%s values: %s", n, table.concat(vals, " ")) end
+        end
+    end
+    local padButtons = {}
+    for name, value in pairs(_G) do
+        if type(name) == "string" and type(value) == "table" and name:find("^Gamepad")
+            and not name:find("EditFrame") and name:find("Button%d+$") then
+            padButtons[#padButtons + 1] = name
+        end
+    end
+    table.sort(padButtons)
+    local FIELDS = { "action", "actionID", "actionSlot", "slot", "index", "buttonIndex", "bindingIndex",
+        "page", "binding", "bindingAction", "commandName", "buttonType", "padButton", "inputButton" }
+    for _, name in ipairs(padButtons) do
+        local btn = _G[name]
+        local ok, text = pcall(function()
+            local slot = btn.action
+            if slot == nil and btn.GetAttribute then slot = btn:GetAttribute("action") end
+            local extra = {}
+            for _, k in ipairs(FIELDS) do
+                local val = btn[k]
+                if val ~= nil and type(val) ~= "table" and type(val) ~= "function" then
+                    extra[#extra + 1] = k .. "=" .. tostring(val)
+                end
+            end
+            local what = tonumber(slot) and ActionText(tonumber(slot)) or ""
+            return ("%s slot=%s %s | %s"):format(name, tostring(slot), what, table.concat(extra, " "))
+        end)
+        add("%s", ok and text or (name .. " (unreadable)"))
+    end
+    -- what one HUD action button can do (its methods)
+    local sample = _G[padButtons[1] or ""]
+    if type(sample) == "table" then
+        local fns = {}
+        for k, val in pairs(sample) do
+            if type(val) == "function" then fns[#fns + 1] = tostring(k) end
+        end
+        table.sort(fns)
+        add("%s methods: %s", padButtons[1], table.concat(fns, " "))
+    end
 
     ns.db.padDump = out
     ns.Print("Controller setup saved (%d lines). /reload so it can be read from SavedVariables.", #out)
