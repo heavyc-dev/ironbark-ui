@@ -668,7 +668,7 @@ function ns.RefreshFrames()
 end
 
 -------------------------------------------------------------------------------
---  /ibui debug: a few facts, also saved to IronbarkUIDB.debug (readable from
+--  /ibui debug: a few facts, also saved to IronbarkUICharDB.debug (readable from
 --  SavedVariables after a /reload)
 -------------------------------------------------------------------------------
 function ns.Debug()

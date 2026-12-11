@@ -158,7 +158,7 @@ end
 
 -------------------------------------------------------------------------------
 --  /ibui bars: record what's on every action slot (spell / item / macro) into
---  IronbarkUIDB.barDump, readable from SavedVariables after a /reload.
+--  IronbarkUICharDB.barDump, readable from SavedVariables after a /reload.
 --  Slot ranges (druid): 1-12 Action Bar 1, 13-24 its page 2, 25-36 Right,
 --  37-48 Right 2, 49-60 Bottom Right (Bar 3), 61-72 Bottom Left (Bar 2),
 --  73-84 Cat, 85-96 Prowl, 97-108 Bear, 109-120 Moonkin.

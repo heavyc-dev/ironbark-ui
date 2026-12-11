@@ -1111,7 +1111,12 @@ BINDING_HEADER_IRONBARKUI = "Ironbark UI"
 BINDING_NAME_IRONBARKUI_IMMERSIVE = "Immersive mode on / off"
 
 ns.OnLogin(function()
-    if not ns.ImmersiveOn() then return end
+    if not ns.ImmersiveOn() then
+        -- another character left the mode on (camera and nameplate settings
+        -- are the account's): put them back for this one
+        if ns.db.immersiveSaved or ns.db.immersivePlates then Apply(false) end
+        return
+    end
     Apply(false)
     -- the game resets its action camera while logging in
     C_Timer.After(2, function() if ns.ImmersiveOn() then CameraOn(false) end end)

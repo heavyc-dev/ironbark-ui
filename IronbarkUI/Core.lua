@@ -99,6 +99,18 @@ ns.defaults = {
 -- saved records needed to undo; /ibui reset keeps these
 local BACKUP_KEYS = { "revert", "keybindBackup", "arrangeBackup", "clickLegendBackup", "chatBackup" }
 
+-- Settings are per character (IronbarkUICharDB). What stays with the account
+-- (IronbarkUIDB): records of game settings Ironbark changed, since those
+-- settings are the account's too, so any character can put them back.
+local SHARED = { revert = true, immersiveSaved = true, immersivePlates = true }
+
+local function DeepCopy(v)
+    if type(v) ~= "table" then return v end
+    local t = {}
+    for k, x in pairs(v) do t[k] = DeepCopy(x) end
+    return t
+end
+
 local function CopyDefaults(src, dst)
     for k, v in pairs(src) do
         if dst[k] == nil then dst[k] = v end
@@ -246,21 +258,33 @@ ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 ev:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" and arg1 == ADDON then
         IronbarkUIDB = IronbarkUIDB or {}
+        local acct = IronbarkUIDB
+        -- this character's first login with per-character settings: it
+        -- starts from the settings so far (the account's, as they were)
+        if type(IronbarkUICharDB) ~= "table" then IronbarkUICharDB = DeepCopy(acct) end
+        local char = IronbarkUICharDB
+        for k in pairs(SHARED) do char[k] = nil end
         -- settings for features that were removed
         for _, k in ipairs({ "woodFrames", "moonBackplate", "fadeStacks", "castTexture", "chatAltMenu",
             "lStacks", "barGap", "textAlways", "mirrorTarget", "partyAlwaysShow", "partyCentered",
             "partyStyle", "preset", "debug", "barDump", "padDump", "spellDump", "immersiveArcX", "immersiveArcY",
             "immersiveTarget",
             "manaRegenFlow", "manaShow", "manaLabels", "manaPos", "manaPeak", "manaSet" }) do
-            IronbarkUIDB[k] = nil
+            char[k] = nil
+            acct[k] = nil
         end
         -- tooltips-follow-mouse became the default (0.2.1)
-        if not IronbarkUIDB.tooltipCursorV2 then
-            IronbarkUIDB.tooltipCursorV2 = true
-            IronbarkUIDB.tooltipCursor = true
+        if not char.tooltipCursorV2 then
+            char.tooltipCursorV2 = true
+            char.tooltipCursor = true
         end
-        CopyDefaults(ns.defaults, IronbarkUIDB)
-        ns.db = IronbarkUIDB
+        CopyDefaults(ns.defaults, char)
+        -- (the shared records read and write through to the account's table)
+        setmetatable(char, {
+            __index = function(_, k) if SHARED[k] then return acct[k] end end,
+            __newindex = function(t, k, v) if SHARED[k] then acct[k] = v else rawset(t, k, v) end end,
+        })
+        ns.db = char
         if type(ns.db.errorLog) ~= "table" then ns.db.errorLog = {} end
     elseif event == "PLAYER_LOGIN" then
         for _, fn in ipairs(initCallbacks) do
@@ -397,8 +421,10 @@ SlashCmdList.IRONBARKUI = function(msg)
         -- settings back to defaults; keep every saved copy so revert still works
         if ns.SetImmersive then ns.SetImmersive(false, true) end -- camera back first
         local keep = { welcomed = true, layoutVersion = ns.db.layoutVersion }
-        for _, k in ipairs(BACKUP_KEYS) do keep[k] = ns.db[k] end
-        IronbarkUIDB = keep
+        for _, k in ipairs(BACKUP_KEYS) do
+            if not SHARED[k] then keep[k] = ns.db[k] end -- (the shared ones stay with the account)
+        end
+        IronbarkUICharDB = keep
         ReloadUI()
     else
         ns.OpenOptions()

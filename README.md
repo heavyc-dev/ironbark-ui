@@ -146,6 +146,9 @@ scale, class colors, compact health text, tooltips follow mouse, fewer tooltips 
 combat (friendly units and action buttons hide theirs; Alt shows one), buff reminders,
 one bag window, chat polish, quest tracker, quest icons on nameplates (sword: kill, bag: loot), gathering pop-ups, minimap buttons, meters.
 
+Settings are per character: each character starts from the settings you had and
+changes only its own.
+
 `/ibui help` lists every command. Slash: `/ibui apply`, `/ibui revert`. Single steps (also buttons under
 "Apply one part" in the options): `/ibui chatsetup [undo]`,
 `/ibui keybinds [undo]`, `/ibui arrange [undo]`. Support: `/ibui debug`,

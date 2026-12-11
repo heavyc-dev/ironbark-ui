@@ -8,7 +8,7 @@
 --  /ibui pad (support): records how this client's gamepad mode is set up -
 --  its settings, the controller buttons bound to commands, the gamepad frames
 --  it has, and the action buttons on screen with the slots they use - into
---  IronbarkUIDB.padDump, readable from SavedVariables after a /reload.
+--  IronbarkUICharDB.padDump, readable from SavedVariables after a /reload.
 -------------------------------------------------------------------------------
 local _, ns = ...
 

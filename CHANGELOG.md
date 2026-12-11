@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Settings are now per character. Each character starts from the settings
+  you had (copied on its first login) and changes only its own from then on.
+  `/ibui reset` resets the current character.
 - Immersive mode: swing timers, thin bars between the health / mana pair and
   the cast bar (Options > Immersive mode > Swing timers).
 - Immersive mode: health and mana bars as tall as the target plate's health
