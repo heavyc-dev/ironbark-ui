@@ -4,8 +4,8 @@
 
 - Immersive mode: a target with no nameplate to move (an ally, or out of
   range) gets a stand-in drawn like a nameplate instead of the party-style block.
-- Immersive mode: a gold arrow over your target in the world (Options >
-  Immersive mode > Arrow over your target).
+- Immersive mode: two gold arrows over your target in the world (Options >
+  Immersive mode > Arrows over your target).
 - Immersive mode: the target at the top is its own nameplate, moved there from over its head, drawn by the
   game's nameplate code (Options > Immersive mode > Target shown as its
   nameplate; off: a wide party-style block). Health and mana are drawn like

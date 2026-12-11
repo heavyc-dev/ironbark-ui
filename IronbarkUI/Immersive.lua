@@ -520,9 +520,11 @@ function ns.PlateStatus()
     end
 end
 
--- Which one is your target, out in the world: a small gold arrow pointing
--- down at it, where its nameplate was (the plate's base frame still follows
--- the unit; the arrow rides on it). No plate, no arrow.
+-- Which one is your target, out in the world: two small gold arrows facing
+-- each other where its nameplate was, pointing in at the spot over its head
+-- (the plate's base frame still follows the unit; they ride on it). No
+-- plate, no arrows.
+local MARK_SIZE, MARK_GAP = 22, 34 -- an arrow; the space between the two
 local marker
 
 local function Mark(on)
@@ -533,21 +535,25 @@ local function Mark(on)
     end
     if not marker then
         marker = CreateFrame("Frame", nil, UIParent)
-        marker:SetSize(30, 30)
+        marker:SetSize(MARK_GAP + 2 * MARK_SIZE, MARK_SIZE)
         marker:EnableMouse(false)
         if marker.SetIgnoreParentAlpha then marker:SetIgnoreParentAlpha(true) end -- (the plate's base is see-through)
-        local t = marker:CreateTexture(nil, "OVERLAY")
-        t:SetAllPoints()
-        t:SetTexture("Interface\\Minimap\\MiniMap-QuestArrow")
-        if t.SetRotation then t:SetRotation(math.pi) end -- the art points up
-        marker.tex = t
+        -- the art points up: turned a quarter each way so the two point in
+        for _, side in ipairs({ { "LEFT", -math.pi / 2 }, { "RIGHT", math.pi / 2 } }) do
+            local t = marker:CreateTexture(nil, "OVERLAY")
+            t:SetSize(MARK_SIZE, MARK_SIZE)
+            t:SetPoint(side[1])
+            t:SetTexture("Interface\\Minimap\\MiniMap-QuestArrow")
+            if t.SetRotation then t:SetRotation(side[2]) end
+        end
+        marker.tex = true
     end
     if marker.base ~= base then
         marker.base = base
         pcall(function()
             marker:SetParent(base)
             marker:ClearAllPoints()
-            marker:SetPoint("BOTTOM", base, "BOTTOM", 0, 2)
+            marker:SetPoint("BOTTOM", base, "BOTTOM", 0, 4)
         end)
     end
     marker:Show()
