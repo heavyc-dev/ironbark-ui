@@ -2,7 +2,8 @@
 --  Ironbark UI - Loot
 --  Optional fast auto loot (off by default): the moment the loot list is ready
 --  every slot is taken at once, instead of the game's one-by-one pace. Only
---  when auto loot applies (the game's setting, flipped by its modifier key).
+--  when auto loot applies (the game's setting, flipped by its modifier key;
+--  in controller mode, always).
 --
 --  The loot window is invisible meanwhile (alpha 0: it is never moved,
 --  reparented or hidden, so Edit Mode and the game's own show / hide are
@@ -68,9 +69,12 @@ ev:SetScript("OnEvent", function(_, event, arg1, arg2)
         return
     end
 
-    -- LOOT_READY (arg1: auto loot was asked for)
+    -- LOOT_READY (arg1: auto loot was asked for). In controller mode the
+    -- gamepad's Interact decides auto loot its own way (tap / hold), not
+    -- through the modifier key: there everything is taken.
     if looting or not (ns.db and ns.db.fastLoot) then return end
-    if not arg1 and GetCVarBool("autoLootDefault") == IsModifiedClick("AUTOLOOTTOGGLE") then return end
+    local controller = ns.ControllerMode and ns.ControllerMode()
+    if not (arg1 or controller) and GetCVarBool("autoLootDefault") == IsModifiedClick("AUTOLOOTTOGGLE") then return end
     looting = true
     session = session + 1
     local mine = session
