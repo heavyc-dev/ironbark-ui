@@ -298,7 +298,7 @@ local function Build()
         "In immersive mode the interface is one strip at the bottom middle: Action Bar 1, with your health (left) and mana (right) as two slim bars above it (hold Shift or Ctrl to see those rows), and your target at the top middle, like a boss bar (the nameplate over its head is hidden; the others stay). They show in combat, with a target, or while health or mana isn't full, then fade. Your own frame and the target frame are hidden. The micro menu, bags, buffs and quest tracker show under your mouse only; the minimap and XP bar stay; chat hides until someone talks or you hover it. Party and raid frames stay.",
         function() ns.RefreshImmersive() end)
     Checkbox("immersivePlate", "Target shown as its nameplate",
-        "The target at the top middle is its own nameplate, drawn by the game: your nameplate style and size, with its debuffs and cast bar. Off: a wide block like a party member's (name, level, health, power).",
+        "The target's own nameplate is moved from over its head to the top middle, exactly as the game draws it. While the target has no nameplate (too far away, off screen, or nameplates turned off) a wide block like a party member's stands in. Off: always that block.",
         function() ns.RefreshImmersive() end)
 
     Page("Minimap & meters")
