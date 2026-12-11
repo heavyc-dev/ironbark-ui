@@ -46,6 +46,7 @@ ns.defaults = {
     questTracker      = true,     -- Ironbark's own quest tracker
     gatherPopups      = true,     -- "Light Leather +2 (14)" mid-screen when you gather
     lootPopups        = true,     -- the same for everything else you loot
+    weaponPopups      = true,     -- weapon / Defense skill-ups float up beside the target frame
     craftPopups       = true,     -- what you craft, and crafting / cooking / first aid skill-ups
     minimapCollect    = true,     -- addon minimap buttons in one slide-out button
     meters            = true,     -- small damage + healing meters (instances / combat only)
