@@ -284,6 +284,7 @@ local HELP = {
     { "/ibui layout", "re-apply just the Edit Mode layout (reloads)" },
     { "/ibui arrange [undo]", "your class's bar layout" },
     { "/ibui keybinds [undo]", "1-5 Q E R F Z X Tab, Shift and Ctrl rows" },
+    { "/ibui controller [undo]", "your class's controller (gamepad HUD) layout" },
     { "/ibui chatsetup [undo]", "chat tabs: General, Combat Log, Social, World, Loot" },
     { "/ibui copy", "list the current chat tab's recent messages; pick some, Ctrl+C" },
     { "/ibui meters", "show / hide the meters now" },
@@ -348,6 +349,8 @@ SlashCmdList.IRONBARKUI = function(msg)
         if ns.ToggleMeterTest then ns.ToggleMeterTest() else ns.Print("Meters aren't available on this client.") end
     elseif cmd == "arrange" then
         if arg == "undo" then ns.UndoArrange() else StaticPopup_Show("IRONBARKUI_ARRANGE") end
+    elseif cmd == "controller" then
+        if arg == "undo" then ns.UndoArrangePad() else StaticPopup_Show("IRONBARKUI_PADARRANGE") end
     elseif cmd == "bars" then
         ns.DumpBars()
     elseif cmd == "keybinds" then

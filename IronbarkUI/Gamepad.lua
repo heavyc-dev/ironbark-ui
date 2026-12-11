@@ -14,6 +14,116 @@ local _, ns = ...
 
 local MAX_LINES = 400
 
+-------------------------------------------------------------------------------
+--  Which action slot sits under each physical button of the gamepad HUD.
+--  The HUD shows four bars at once, one per trigger state:
+--    none = Top bar (D-pad only: the face buttons are Interact / Jump / Back /
+--    Inspect), lt = Left bar, rt = Right bar, both = Bottom bar.
+--  Roles: UP RIGHT DOWN LEFT (D-pad), A B X Y (face, Xbox names).
+--  Worked out from the button's own binding when the game gives one, else from
+--  where the buttons sit (two diamonds: D-pad left, face right), else from
+--  their order (D-pad first: Up Right Down Left, then Y B A X).
+-------------------------------------------------------------------------------
+local HUD = "GamepadMainActionBarFramePageUnit"
+local PAD_BARS = {
+    none = "TopCenteredAnchorTopBar", lt = "LeftCenteredAnchorLeftBar",
+    rt = "RightCenteredAnchorRightBar", both = "BottomCenteredAnchorBottomBar",
+}
+local KEY_ROLE = {
+    PADDUP = "UP", PADDRIGHT = "RIGHT", PADDDOWN = "DOWN", PADDLEFT = "LEFT",
+    PAD1 = "A", PAD2 = "B", PAD3 = "X", PAD4 = "Y",
+}
+local ORDER_DPAD, ORDER_FACE = { "UP", "RIGHT", "DOWN", "LEFT" }, { "Y", "B", "A", "X" }
+
+-- the role in a diamond of four buttons: top, right, bottom, left
+local function Diamond(group, names)
+    if #group ~= 4 then return false end
+    local minX, maxX, minY, maxY = math.huge, -math.huge, math.huge, -math.huge
+    for _, b in ipairs(group) do
+        minX, maxX = math.min(minX, b.x), math.max(maxX, b.x)
+        minY, maxY = math.min(minY, b.y), math.max(maxY, b.y)
+    end
+    if maxY - minY < 4 or maxX - minX < 4 then return false end -- a row, not a diamond
+    local byY = { unpack(group) }
+    table.sort(byY, function(a, b) return a.y > b.y end)
+    local top, bottom = byY[1], byY[4]
+    local mid1, mid2 = byY[2], byY[3]
+    local left, right = mid1, mid2
+    if mid1.x > mid2.x then left, right = mid2, mid1 end
+    top.role, right.role, bottom.role, left.role = names[1], names[2], names[3], names[4]
+    return true
+end
+
+local function Roles(btns, dpadOnly)
+    local how = "binding"
+    for _, b in ipairs(btns) do
+        local ok, key = pcall(GetBindingKey, "ACTIONBUTTON" .. b.slot)
+        if ok and type(key) == "string" then
+            local base = key:match("(PAD%w+)$")
+            b.role = base and KEY_ROLE[base]
+        end
+        if not b.role then how = nil end
+    end
+    if not how then
+        -- by position: two diamonds (or one, D-pad only)
+        local placed = #btns > 0
+        for _, b in ipairs(btns) do
+            if type(b.x) ~= "number" or type(b.y) ~= "number" then placed = false end
+        end
+        if placed then
+            local byX = { unpack(btns) }
+            table.sort(byX, function(a, b) return a.x < b.x end)
+            if dpadOnly then
+                placed = Diamond(byX, ORDER_DPAD)
+            else
+                placed = Diamond({ byX[1], byX[2], byX[3], byX[4] }, ORDER_DPAD)
+                    and Diamond({ byX[5], byX[6], byX[7], byX[8] }, { "Y", "B", "A", "X" })
+            end
+        end
+        how = placed and "position" or "order"
+        if not placed then
+            for _, b in ipairs(btns) do
+                b.role = b.i <= 4 and ORDER_DPAD[b.i] or ORDER_FACE[b.i - 4]
+            end
+        end
+    end
+    local map = {}
+    for _, b in ipairs(btns) do
+        if b.role then map[b.role] = b.slot end
+    end
+    return map, how
+end
+
+-- { none = { UP = slot, ... }, lt = {...}, rt = {...}, both = {...} }, how it
+-- was worked out; nil when the gamepad HUD isn't there
+function ns.PadSlots()
+    if not GamepadMainActionBarFrame then return nil end
+    local out, hows = {}, {}
+    for mod, bar in pairs(PAD_BARS) do
+        local btns = {}
+        for i = 1, 8 do
+            local b = _G[HUD .. bar .. "ActionButton" .. i]
+            if b then
+                local ok, slot, x, y = pcall(function()
+                    local cx, cy = b:GetCenter()
+                    return b.action, cx, cy
+                end)
+                if ok and type(slot) == "number" and slot > 0 then
+                    btns[#btns + 1] = { i = i, slot = slot, x = x, y = y }
+                end
+            end
+        end
+        if #btns > 0 then
+            local how
+            out[mod], how = Roles(btns, mod == "none")
+            hows[#hows + 1] = mod .. ":" .. how
+        end
+    end
+    if not next(out) then return nil end
+    table.sort(hows)
+    return out, table.concat(hows, " ")
+end
+
 -- Attributes a gamepad bar might switch its buttons with.
 local ACTION_ATTRS = {
     "action", "actionpage", "type", "ctrl-action", "shift-action", "alt-action",
@@ -226,6 +336,24 @@ function ns.DumpPad()
         end)
         add("%s", ok and text or (name .. " (unreadable)"))
     end
+    -- which slot sits under each physical button, as the controller layout sees it
+    local okMap, map, how = pcall(ns.PadSlots)
+    if okMap and map then
+        for _, mod in ipairs({ "none", "lt", "rt", "both" }) do
+            local parts = {}
+            for role, slot in pairs(map[mod] or {}) do parts[#parts + 1] = role .. "=" .. slot end
+            table.sort(parts)
+            add("pad roles %s: %s", mod, table.concat(parts, " "))
+        end
+        add("pad roles worked out by: %s", tostring(how))
+        for _, slot in ipairs({ 181, 185, 189, 193, 197 }) do
+            local okKey, a, b = pcall(GetBindingKey, "ACTIONBUTTON" .. slot)
+            add("binding key ACTIONBUTTON%d: %s %s", slot, okKey and tostring(a) or "?", okKey and tostring(b) or "")
+        end
+    else
+        add("pad roles: %s", okMap and "no gamepad HUD" or tostring(map))
+    end
+
     -- what one HUD action button can do (its methods)
     local sample = _G[padButtons[1] or ""]
     if type(sample) == "table" then

@@ -467,11 +467,16 @@ local function MacroIcon(m)
         local tex = C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(m.spell)
         if tex then return tex end
     end
+    if m.icon then
+        local id = GetFileIDFromPath and GetFileIDFromPath("Interface\\Icons\\" .. m.icon)
+        if id then return id end
+    end
     return ATT_ICON
 end
 
-local function EnsureMacros(onlyExisting)
-    for name, m in pairs(MACROS) do
+-- list: which macros (default: the keyboard layout's)
+local function EnsureMacros(onlyExisting, list)
+    for name, m in pairs(list or MACROS) do
         local icon = MacroIcon(m)
         local idx = GetMacroIndexByName(name)
         if idx == 0 and onlyExisting then
@@ -811,6 +816,147 @@ function ns.UndoArrange(quiet)
         if not quiet then StaticPopup_Show("IRONBARKUI_RELOAD", "Your ClickLegend keys were put back.") end
     end
 end
+
+-------------------------------------------------------------------------------
+--  /ibui controller: the same idea for WoW Forever's gamepad HUD. Its four
+--  bars are one per trigger state (none, LT, RT, LT + RT); each holds the
+--  D-pad (UP RIGHT DOWN LEFT) and, with a trigger held, the face buttons
+--  (A B X Y). Which slot is which button comes from ns.PadSlots (Gamepad.lua),
+--  so this works for whichever bar set / form the HUD shows. Nothing is
+--  taken off your keyboard bars; the slots are saved first and
+--  /ibui controller undo puts them back.
+-------------------------------------------------------------------------------
+local PAD_MACROS = {
+    ["IB Target"] = { body = "/targetenemy", icon = "Ability_Hunter_SniperShot", ours = true },
+    ["IB Zoom In"] = { body = "/run CameraZoomIn(4)", icon = "INV_Misc_Spyglass_03", ours = true },
+    ["IB Zoom Out"] = { body = "/run CameraZoomOut(4)", icon = "INV_Misc_Spyglass_02", ours = true },
+}
+local function M(name) return { "macro", name } end
+
+local PAD_LAYOUTS = {
+    DRUID = {
+        -- no trigger: getting around and picking a target
+        none = { UP = S("Travel Form"), DOWN = S("Walk on Air"), LEFT = M("IB Target"), RIGHT = ATT },
+        -- RT: damage
+        rt = {
+            A = S("Wrath"), X = S("Moonfire"), Y = S("Starfire"), B = S("Insect Swarm"),
+            UP = S("Faerie Fire"), RIGHT = S("Entangling Roots"), DOWN = S("Nature's Grasp"), LEFT = S("Rebirth"),
+        },
+        -- LT: healing and buffs
+        lt = {
+            A = S("Healing Touch"), X = S("Rejuvenation"), Y = S("Regrowth"), B = S("Cure Poison"),
+            UP = S("Mark of the Wild"), RIGHT = S("Thorns"), DOWN = S("Remove Curse"), LEFT = S("Revive"),
+        },
+        -- LT + RT: forms, camera, food and travel home
+        both = {
+            A = S("Bear Form"), X = S("Cat Form"), Y = S("Skysight"), B = I("Hearthstone"),
+            UP = M("IB Zoom In"), DOWN = M("IB Zoom Out"),
+            LEFT = I({ "Minor Healthstone", "Minor Mana Potion" }),
+            RIGHT = I({ "Conjured Purified Water", "Refreshing Spring Water", "Melon Juice", "Shiny Red Apple" }),
+        },
+    },
+}
+local PAD_MODS = { "none", "rt", "lt", "both" }
+local PAD_MOD_LABEL = { none = "no trigger", lt = "LT", rt = "RT", both = "LT+RT" }
+
+function ns.HasPadLayout()
+    local _, class = UnitClass("player")
+    return PAD_LAYOUTS[class] ~= nil
+end
+
+local function PutBack(slot, s)
+    ClearCursor()
+    if s then
+        if s.kind == "spell" then PickupSpellFn(s.id)
+        elseif s.kind == "item" then PickupItemFn(s.id)
+        elseif s.kind == "macro" then PickupMacro(s.id)
+        elseif s.kind == "summonpet" and C_PetJournal then C_PetJournal.PickupPet(s.id)
+        end
+        if not GetCursorInfo() then return false end
+        PlaceAction(slot)
+    elseif GetActionInfo(slot) then
+        PickupAction(slot)
+    end
+    ClearCursor()
+    return true
+end
+
+function ns.ArrangePad()
+    if InCombatLockdown() then return ns.Print("Can't arrange bars in combat.") end
+    local _, class = UnitClass("player")
+    local layout = PAD_LAYOUTS[class]
+    if not layout then return ns.Print("No controller layout for your class yet; nothing was changed.") end
+    local map = ns.PadSlots and ns.PadSlots()
+    if not map then
+        return ns.Print("Switch on gamepad controls first (Options > Gameplay > Gamepad), then try again.")
+    end
+    EnsureMacros(false, MACROS)
+    EnsureMacros(false, PAD_MACROS)
+
+    -- save every slot we may change (the oldest save is kept)
+    local backup = ns.db.padArrangeBackup or {}
+    for _, mod in ipairs(PAD_MODS) do
+        for _, slot in pairs(map[mod] or {}) do
+            if backup[slot] == nil then
+                local kind, id, sub = GetActionInfo(slot)
+                backup[slot] = kind and { kind = kind, id = id, sub = sub } or false
+            end
+        end
+    end
+    ns.db.padArrangeBackup = backup
+
+    -- never take anything off the keyboard bars (1-120)
+    local avoid = {}
+    for slot = 1, 120 do avoid[slot] = true end
+    local missing, notPlaced = {}, {}
+    for _, mod in ipairs(PAD_MODS) do
+        for role, entry in pairs(layout[mod] or {}) do
+            local slot = map[mod] and map[mod][role]
+            local label = ("%s %s"):format(PAD_MOD_LABEL[mod], role)
+            if not slot then
+                notPlaced[#notPlaced + 1] = EntryLabel(entry) .. " (no " .. label .. " button)"
+            else
+                local ran, ok, name = ns.Try("controller: " .. EntryLabel(entry), PickUp, entry, avoid)
+                if ran and ok then
+                    PlaceAction(slot)
+                    ClearCursor()
+                    local kind, got = SlotName(slot)
+                    if not (kind == entry[1] and got == name) then
+                        notPlaced[#notPlaced + 1] = EntryLabel(entry) .. " (" .. label .. ")"
+                    end
+                else
+                    missing[#missing + 1] = EntryLabel(entry)
+                end
+            end
+        end
+    end
+    ClearCursor()
+    if #missing > 0 then ns.Print("Not learned / not found yet (button left as it was): %s", table.concat(missing, ", ")) end
+    if #notPlaced > 0 then ns.Print("Not placed: %s", table.concat(notPlaced, ", ")) end
+    ns.Print("Controller bars arranged: RT = damage, LT = heals and buffs, LT+RT = forms, zoom and food; "
+        .. "D-pad alone = Travel Form, Walk on Air, target, attack. /ibui controller undo puts them back.")
+end
+
+function ns.UndoArrangePad()
+    if InCombatLockdown() then return ns.Print("Can't arrange bars in combat.") end
+    local backup = ns.db.padArrangeBackup
+    if not backup then return ns.Print("No saved controller bars to restore.") end
+    local failed = 0
+    for slot, s in pairs(backup) do
+        if not PutBack(slot, s or nil) then failed = failed + 1 end
+    end
+    ns.db.padArrangeBackup = nil
+    ns.Print(failed > 0 and ("Controller bars restored (%d buttons couldn't be put back)."):format(failed)
+        or "Controller bars restored.")
+end
+
+StaticPopupDialogs["IRONBARKUI_PADARRANGE"] = {
+    text = "Arrange your controller bars into the Ironbark layout?\n\nRT: damage   LT: heals and buffs\nLT+RT: forms, zoom, food   D-pad: travel, speed, target\n\nYour keyboard bars aren't touched. The controller bars are saved first; /ibui controller undo restores them.",
+    button1 = ACCEPT,
+    button2 = CANCEL,
+    OnAccept = function() ns.ArrangePad() end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+}
 
 StaticPopupDialogs["IRONBARKUI_ARRANGE"] = {
     text = "Arrange your bars into the Ironbark layout for your class?\n\nYour current bars are saved first; /ibui arrange undo restores them.",
