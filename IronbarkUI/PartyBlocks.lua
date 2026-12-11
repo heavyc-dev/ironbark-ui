@@ -245,6 +245,10 @@ local function StyleName(fs, f, after, m)
     fs:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
     fs:SetJustifyH("LEFT")
     fs:SetShadowOffset(1, -1)
+    -- one line: a long name ends in "..." instead of wrapping out of the plate
+    fs:SetWordWrap(false)
+    if fs.SetNonSpaceWrap then fs:SetNonSpaceWrap(false) end
+    if fs.SetMaxLines then fs:SetMaxLines(1) end
     fs:ClearAllPoints()
     local y = -(m.edge + m.plate / 2)
     if after then
