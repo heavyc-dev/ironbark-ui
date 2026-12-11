@@ -45,7 +45,7 @@ local TARGET_W, TARGET_H = 440, 66 -- the target's block at the top middle
 -- never: not under the mouse either; linger: its own time to stay
 local GROUPS = {
     { wake = "engaged", frames = { "MainActionBar", "MainMenuBar", "StanceBar", "PetActionBar",
-        "GamepadMainActionBarFrame", BARS, "IronbarkImmersiveTarget", "IronbarkImmersivePlate" } },
+        "GamepadMainActionBarFrame", BARS, "IronbarkImmersiveTarget", "IronbarkImmersivePlate", "IronbarkImmersiveGhost" } },
     { wake = "shift", linger = 0.2, frames = { "MultiBarBottomLeft" } },
     { wake = "ctrl", linger = 0.2, frames = { "MultiBarBottomRight" } },
     { wake = "drag", frames = { "MultiBarRight", "MultiBarLeft", "MultiBar5", "MultiBar6", "MultiBar7" } },
@@ -516,7 +516,7 @@ function ns.PlateStatus()
         ns.Print("%s", ("Immersive target: its own nameplate, moved to the top (%dx%d at scale %.2f)."):format(
             w or 0, h or 0, holder:GetScale() or 0))
     else
-        ns.Print("%s", "Immersive target: the block. Last reason the nameplate wasn't used: " .. tostring(plateWhy or "none yet"))
+        ns.Print("%s", "Immersive target: " .. ((_G.IronbarkImmersiveGhost and _G.IronbarkImmersiveGhost:IsShown()) and "a nameplate-style stand-in" or "the block") .. ". Last reason the real nameplate wasn't used: " .. tostring(plateWhy or "none yet"))
     end
 end
 
@@ -553,7 +553,92 @@ local function Mark(on)
     marker:Show()
 end
 
-local BLOCK_WAIT = 0.6 -- seconds without a plate before the block stands in
+-- A target with no plate to move (an ally with friendly nameplates off,
+-- anything too far away or off screen): a stand-in drawn to the game's own
+-- nameplate measures and art (its bar, backing, target border and name font,
+-- read from the game's nameplate settings at run time), in the same spot
+-- and at the same size, fed by us. Health and name only: no debuffs or cast
+-- bar, which only the game's own plate can show.
+local GHOST = "IronbarkImmersiveGhost"
+local ghost
+
+local function HideGhost()
+    if ghost then ghost:Hide() end
+end
+
+local function ShowGhost()
+    local ok = pcall(function()
+        local o, C, driver = NamePlateSetupOptions, NamePlateConstants, NamePlateDriverFrame
+        local style = CVarCallbackRegistry:GetCVarNumberOrDefault("nameplateStyle")
+        local scale = driver:GetNamePlateScale(style)
+        local w, h = driver:GetNamePlateWidth(style, scale), driver:GetNamePlateHeight(style, scale)
+        local g = ghost
+        if not g then
+            g = CreateFrame("Frame", GHOST, UIParent)
+            g:SetFrameStrata("LOW")
+            g:EnableMouse(false)
+            g:SetPoint("TOP", UIParent, "TOP", 0, -20)
+            g.bar = CreateFrame("StatusBar", nil, g)
+            g.bar:EnableMouse(false)
+            g.bg = g.bar:CreateTexture(nil, "BACKGROUND")
+            g.sel = g.bar:CreateTexture(nil, "OVERLAY")
+            g.name = g.bar:CreateFontString(nil, "OVERLAY", "SystemFont_NamePlate")
+            g.name:SetWordWrap(false)
+            g:Hide()
+            ghost = g
+            Poll(g, function() if targetBar then targetBar.update() end end)
+        end
+        local key = table.concat({ tostring(style), w, h, o.healthBarHeight, o.healthBarFontHeight }, ":")
+        if g.key ~= key then
+            g.key = key
+            g:SetSize(w, h)
+            local bar, name = g.bar, g.name
+            local inset = o.insetWidth or 12
+            local cast = o.spellNameInsideCastBar and o.castBarHeight or (o.castBarHeight + o.castIconHeight)
+            local up = cast + o.castBarToHealthBarSpacing
+            bar:ClearAllPoints()
+            bar:SetPoint("BOTTOMLEFT", g, "BOTTOMLEFT", inset, up)
+            bar:SetPoint("BOTTOMRIGHT", g, "BOTTOMRIGHT", -inset, up)
+            bar:SetHeight(o.healthBarHeight)
+            bar:SetStatusBarTexture(o.useClassicHealthBar and "Interface/TargetingFrame/UI-TargetingFrame-BarFill"
+                or "UI-HUD-CoolDownManager-Bar")
+            g.bg:SetAtlas("UI-HUD-CoolDownManager-Bar-BG")
+            g.bg:ClearAllPoints()
+            g.bg:SetPoint("TOPLEFT", bar, "TOPLEFT", -2, 3)
+            g.bg:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 6, -6)
+            local off = C.SELECTED_BORDER_OFFSETS
+            g.sel:SetAtlas(C.SELECTED_BORDER_ATLAS)
+            g.sel:ClearAllPoints()
+            g.sel:SetPoint("TOPLEFT", g.bg, "TOPLEFT", off.topLeftX, off.topLeftY)
+            g.sel:SetPoint("BOTTOMRIGHT", g.bg, "BOTTOMRIGHT", off.bottomRightX, off.bottomRightY)
+            local A = C.NAME_ANCHOR_STYLES
+            local inside = o.unitNameAnchorStyle == A.InsideHealthBar
+            local outlined = o.unitNameAnchorStyle == A.CenteredAboveHealthBar
+                or (not inside and o.useOutlinedFontWhenAboveHealthBar)
+            name:SetFontObject(outlined and "SystemFont_NamePlate_Outlined" or "SystemFont_NamePlate")
+            name:SetTextHeight(o.healthBarFontHeight)
+            name:ClearAllPoints()
+            if inside then
+                name:SetJustifyH("LEFT")
+                name:SetPoint("LEFT", bar, "LEFT", 4, 0)
+                name:SetPoint("RIGHT", bar, "RIGHT", -4, 0)
+            else
+                name:SetJustifyH(outlined and "CENTER" or o.nameJustificationWhenAboveHealthBar or "CENTER")
+                name:SetPoint("BOTTOMLEFT", bar, "TOPLEFT", 0, o.healthBarToNameAboveSpacing)
+                name:SetPoint("BOTTOMRIGHT", bar, "TOPRIGHT", 0, o.healthBarToNameAboveSpacing)
+            end
+        end
+        g:SetScale(PlateScale())
+        FeedHealth(g.bar, "target")
+        HealthColor(g.bar, "target")
+        pcall(g.name.SetText, g.name, UnitName("target"))
+        g:Show()
+    end)
+    if not ok then HideGhost() end
+    return ok
+end
+
+local BLOCK_WAIT = 0.6 -- seconds without a plate before the stand-in appears
 local noPlateSince, recheck
 
 local function UpdateTarget()
@@ -564,10 +649,11 @@ local function UpdateTarget()
     if want and ns.db.immersivePlate then
         if ShowPlate() then
             noPlateSince = nil
+            HideGhost()
             f:Hide()
             return
         end
-        -- No plate: the block stands in, but not for a corpse (looting
+        -- No plate: a stand-in, but not for a corpse (looting
         -- targets it for a moment) and not for the instant between a plate
         -- going and the target changing or its plate coming back.
         local okD, dead = pcall(UnitIsDeadOrGhost, "target")
@@ -591,6 +677,8 @@ local function UpdateTarget()
         noPlateSince = nil
     end
     HidePlate()
+    -- (the block: with the nameplate option off, or where even the stand-in can't be drawn)
+    if want and ns.db.immersivePlate and ShowGhost() then want = false else HideGhost() end
     if not want then
         f:Hide()
         return
