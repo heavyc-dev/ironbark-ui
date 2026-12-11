@@ -15,9 +15,10 @@
 --      Heals on their way show past the health bar's fill, and the mana
 --      a spell you are casting will cost is marked on the mana bar. Your
 --      HoT icons (and the shaman's shock timer) sit above the health bar.
---    * Target: one wide party-style block at the top middle (name plate
---      with class crest and level, health, power), like a boss bar, in
---      place of the target frame; the target's own nameplate
+--    * Target: its own nameplate, drawn by the game's nameplate code, at
+--      the top middle like a boss bar (or, with that option off or where
+--      the client lacks it, a wide party-style block), in place of the
+--      target frame; the plate over the target's head
 --      is hidden (the others stay).
 --    * All of those show in combat, with a target, or while health or mana
 --      isn't full, and fade a few seconds later.
@@ -44,7 +45,7 @@ local TARGET_W, TARGET_H = 440, 66 -- the target's block at the top middle
 -- never: not under the mouse either; linger: its own time to stay
 local GROUPS = {
     { wake = "engaged", frames = { "MainActionBar", "MainMenuBar", "StanceBar", "PetActionBar",
-        "GamepadMainActionBarFrame", BARS, "IronbarkImmersiveTarget" } },
+        "GamepadMainActionBarFrame", BARS, "IronbarkImmersiveTarget", "IronbarkImmersivePlate" } },
     { wake = "shift", linger = 0.2, frames = { "MultiBarBottomLeft" } },
     { wake = "ctrl", linger = 0.2, frames = { "MultiBarBottomRight" } },
     { wake = "drag", frames = { "MultiBarRight", "MultiBarLeft", "MultiBar5", "MultiBar6", "MultiBar7" } },
@@ -434,10 +435,91 @@ end
 -------------------------------------------------------------------------------
 local targetBar
 
-local function UpdateTarget()
+-- The target's own nameplate, up here: a real one, built from the game's
+-- nameplate template and run by the game's nameplate code (the way the
+-- preview under Options > Nameplates is made), showing "target" instead of
+-- a unit in the world. So it looks and behaves exactly like the plate the
+-- target would have: your nameplate style and size, its debuffs, cast bar,
+-- level and elite mark. It has its own unit frame rather than one from the
+-- game's shared pool, and isn't registered with the game's nameplate driver,
+-- so nothing of ours gets into the real plates.
+local PLATE, PLATE_SCALE = "IronbarkImmersivePlate", 1.5
+local plate, plateFailed
+
+local function BuildPlate()
+    if plate or plateFailed then return plate end
+    local driver = NamePlateDriverFrame
+    local ok, f = pcall(function()
+        if not (driver and driver.GetNamePlateScale and NamePlateBaseMixin and Mixin) then error("no nameplate code") end
+        local f = CreateFrame("Button", PLATE, UIParent, "NamePlateScriptBaseTemplate")
+        f:SetFrameStrata("LOW")
+        f:EnableMouse(false)
+        f:SetScale(PLATE_SCALE)
+        f:SetPoint("TOP", UIParent, "TOP", 0, -20)
+        Mixin(f, NamePlateBaseMixin)
+        f:Init("NamePlateUnitFrameTemplate", driver)
+        local uf = CreateFrame("Button", nil, f, "NamePlateUnitFrameTemplate")
+        uf:SetAllPoints(f)
+        uf:SetNamePlateFrame(f)
+        f.UnitFrame = uf
+        f.explicitUnitToken = "target"
+        -- the game's code runs as ours here: an update it refuses in combat
+        -- is skipped instead of raising an error
+        local onEvent = uf:GetScript("OnEvent")
+        if onEvent then uf:SetScript("OnEvent", function(...) pcall(onEvent, ...) end) end
+        f:Hide()
+        return f
+    end)
+    if ok and f then
+        plate = f
+    else
+        plateFailed = true
+        if _G[PLATE] then _G[PLATE]:Hide() end
+    end
+    return plate
+end
+
+local function HidePlate()
+    local f = plate
+    if not (f and f.live) then return end
+    f.live = nil
+    pcall(f.ClearUnit, f)
+    f:Hide()
+end
+
+-- true: the plate is up and showing the target (set again on a new target)
+local function ShowPlate(fresh)
+    local f = BuildPlate()
+    if not f then return false end
+    if f.live and not fresh then return true end
+    local ok = pcall(function()
+        local driver = NamePlateDriverFrame
+        local style = CVarCallbackRegistry:GetCVarNumberOrDefault("nameplateStyle")
+        local scale = driver:GetNamePlateScale(style)
+        f:SetSize(driver:GetNamePlateWidth(style, scale), driver:GetNamePlateHeight(style, scale))
+        if f.live then f:ClearUnit() end
+        f:SetUnit("target")
+        f:Show()
+    end)
+    if not ok then -- this client won't have it: the block below from now on
+        plateFailed, plate = true, nil
+        f:Hide()
+        return false
+    end
+    f.live = true
+    return true
+end
+
+local function UpdateTarget(_, event)
     local f = targetBar
     if not f then return end
-    if not (HudWanted() and UnitExists("target")) then
+    local want = HudWanted() and UnitExists("target")
+    if want and ns.db.immersivePlate and ShowPlate(event == "PLAYER_TARGET_CHANGED") then
+        f:Hide()
+        return
+    end
+    HidePlate()
+    if not want then
         f:Hide()
         return
     end

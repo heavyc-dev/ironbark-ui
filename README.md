@@ -133,7 +133,7 @@ the addon.
 calmer view and back, instantly: the camera moves in over your shoulder and the
 interface becomes one strip at the bottom middle: one row of buttons with
 health (left) and mana (right) as two slim bars above it (hold Shift or Ctrl for those rows)
-and your target as one wide block at the top middle (its own nameplate is hidden), all drawn like the party blocks. They appear when you fight, pick a
+and your target's own nameplate moved to the top middle, like a boss bar (an option swaps it for a wide party-style block). They appear when you fight, pick a
 target or are hurt; the quest tracker, buffs, menu and chat stay out
 of sight until the mouse is over them. The minimap, XP bar, party and raid frames stay. Leaving puts
 your zoom and camera settings back. Options > Immersive mode turns the camera

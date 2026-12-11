@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Immersive mode: the target at the top is its own nameplate, drawn by the
+  game's nameplate code (Options > Immersive mode > Target shown as its
+  nameplate; off: a wide party-style block). Health and mana are drawn like
+  the party blocks.
 - Immersive mode (/ibui immersive, a key binding under Keybindings > AddOns,
   or Options > Immersive mode): the camera moves in over your shoulder and
   the interface becomes one strip at the bottom middle. Action Bar 1 with
