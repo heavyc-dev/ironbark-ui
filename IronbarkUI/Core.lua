@@ -44,6 +44,7 @@ ns.defaults = {
     chatPolish        = true,     -- master switch for every chat* below
     chatAutoHide      = true,     -- chat fades away 30s after the last activity that matters
     questTracker      = true,     -- Ironbark's own quest tracker
+    questPlates       = true,     -- sword / bag icon on the nameplates of quest targets
     gatherPopups      = true,     -- "Light Leather +2 (14)" mid-screen when you gather
     lootPopups        = true,     -- the same for everything else you loot
     weaponPopups      = true,     -- weapon / Defense skill-ups float up beside the target frame

@@ -144,7 +144,7 @@ or the interface part off separately.
 Esc > Options > AddOns > Ironbark UI, or `/ibui`: Apply, Revert everything, UI
 scale, class colors, compact health text, tooltips follow mouse, fewer tooltips in
 combat (friendly units and action buttons hide theirs; Alt shows one), buff reminders,
-one bag window, chat polish, quest tracker, gathering pop-ups, minimap buttons, meters.
+one bag window, chat polish, quest tracker, quest icons on nameplates (sword: kill, bag: loot), gathering pop-ups, minimap buttons, meters.
 
 `/ibui help` lists every command. Slash: `/ibui apply`, `/ibui revert`. Single steps (also buttons under
 "Apply one part" in the options): `/ibui chatsetup [undo]`,

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Quest icons on nameplates: a sword beside the plate of something a quest
+  still needs killed, a bag for something to loot from (Options > Quests).
 - Immersive mode: a target with no nameplate to move (an ally, or out of
   range) gets a stand-in drawn like a nameplate instead of the party-style block.
 - Immersive mode: two gold arrows over your target in the world (Options >

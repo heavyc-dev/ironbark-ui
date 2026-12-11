@@ -25,6 +25,7 @@ Buffs.lua
 Shaman.lua
 Probe.lua
 Nameplates.lua
+QuestPlates.lua
 Chat.lua
 Quest.lua
 Gather.lua
