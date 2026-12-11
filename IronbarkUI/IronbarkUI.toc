@@ -15,6 +15,7 @@ PartyBlocks.lua
 SmallFrames.lua
 UnitCircles.lua
 ActionBars.lua
+Gamepad.lua
 ManaRegen.lua
 Bags.lua
 Merchant.lua

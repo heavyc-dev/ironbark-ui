@@ -238,7 +238,7 @@ ev:SetScript("OnEvent", function(_, event, arg1)
         -- settings for features that were removed
         for _, k in ipairs({ "woodFrames", "moonBackplate", "fadeStacks", "castTexture", "chatAltMenu",
             "lStacks", "barGap", "textAlways", "mirrorTarget", "partyAlwaysShow", "partyCentered",
-            "partyStyle", "preset", "debug", "barDump",
+            "partyStyle", "preset", "debug", "barDump", "padDump",
             "manaRegenFlow", "manaShow", "manaLabels", "manaPos", "manaPeak", "manaSet" }) do
             IronbarkUIDB[k] = nil
         end
@@ -295,6 +295,7 @@ local HELP = {
     { "/ibui debug", "save diagnostics (then /reload)" },
     { "/ibui trace", "turn the game's taint log on or off (for blocked-action reports)" },
     { "/ibui bars", "save what's on every action slot (then /reload)" },
+    { "/ibui pad", "save how the game's controller mode is set up (then /reload)" },
     { "/ibui reset", "Ironbark's options back to defaults (keeps your saved copies)" },
     { "/ibui help", "this list" },
 }
@@ -357,6 +358,8 @@ SlashCmdList.IRONBARKUI = function(msg)
         SetCVar("taintLog", on and "1" or "0")
         ns.Print(on and "Taint log on: it fills Logs/taint.log as you play (written out on /reload or logout). /ibui trace again to turn it off."
             or "Taint log off.")
+    elseif cmd == "pad" then
+        ns.DumpPad()
     elseif cmd == "debug" then
         ns.Debug()
     elseif cmd == "layout" then
