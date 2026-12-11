@@ -295,7 +295,7 @@ local function Build()
         "In immersive mode the camera zooms in and moves to one side, with you standing lower left of the middle (the game's own action camera; its motion-sickness options \"Keep Character Centered\" and \"Reduce Camera Motion\" are switched off meanwhile). Your zoom and camera settings are saved and put back when you leave.",
         function() ns.RefreshImmersive() end)
     Checkbox("immersiveHud", "Interface only when needed",
-        "In immersive mode the interface is one strip at the bottom middle: Action Bar 1, with your health (left) and mana (right) as two slim bars above it (hold Shift or Ctrl to see those rows), and a small target frame at the top middle. They show in combat, with a target, or while health or mana isn't full, then fade. Your own frame and the big target frame are hidden. The micro menu, bags, XP bar, buffs, minimap and quest tracker show under your mouse only; chat hides until someone talks or you hover it. Party and raid frames stay.",
+        "In immersive mode the interface is one strip at the bottom middle: Action Bar 1, with your health (left) and mana (right) as two slim bars above it (hold Shift or Ctrl to see those rows), and your target as a name over one wide health bar at the top middle, like a boss bar (its own nameplate is hidden; the others stay). They show in combat, with a target, or while health or mana isn't full, then fade. Your own frame and the target frame are hidden. The micro menu, bags, XP bar, buffs, minimap and quest tracker show under your mouse only; chat hides until someone talks or you hover it. Party and raid frames stay.",
         function() ns.RefreshImmersive() end)
 
     Page("Minimap & meters")

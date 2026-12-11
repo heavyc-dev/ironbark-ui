@@ -246,6 +246,7 @@ ev:SetScript("OnEvent", function(_, event, arg1)
         for _, k in ipairs({ "woodFrames", "moonBackplate", "fadeStacks", "castTexture", "chatAltMenu",
             "lStacks", "barGap", "textAlways", "mirrorTarget", "partyAlwaysShow", "partyCentered",
             "partyStyle", "preset", "debug", "barDump", "padDump", "spellDump", "immersiveArcX", "immersiveArcY",
+            "immersiveTarget",
             "manaRegenFlow", "manaShow", "manaLabels", "manaPos", "manaPeak", "manaSet" }) do
             IronbarkUIDB[k] = nil
         end

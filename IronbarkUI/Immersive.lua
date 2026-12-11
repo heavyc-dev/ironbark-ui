@@ -11,15 +11,16 @@
 --      the left of the middle and mana to the right (the game's bar texture
 --      in a bronze edge, like Ironbark's other frames), in place of your
 --      own frame.
---    * Target: a small frame at the top middle (SmallFrames.lua) in place of
---      the target frame.
+--    * Target: its name over one wide health bar at the top middle, like a
+--      boss bar, in place of the target frame; the target's own nameplate
+--      is hidden (the others stay).
 --    * All of those show in combat, with a target, or while health or mana
 --      isn't full, and fade a few seconds later.
 --    * Micro menu, bags, XP bar, buffs, minimap, quest tracker: under the
 --      mouse only. Chat: hidden the way auto-hide does it.
 --  Party, raid and focus frames, cast bars and nameplates are left alone.
 --  Showing and hiding is alpha only, so switching works in combat too (the
---  target frame swap waits for the fight's end).
+--  nameplate setting waits for the fight's end).
 -------------------------------------------------------------------------------
 local _, ns = ...
 
@@ -36,7 +37,7 @@ local Abbrev = AbbreviateNumbers or function(v) return v end
 -- never: not under the mouse either; linger: its own time to stay
 local GROUPS = {
     { wake = "engaged", frames = { "MainActionBar", "MainMenuBar", "StanceBar", "PetActionBar",
-        "GamepadMainActionBarFrame", BARS, "IronbarkUIImmersiveTarget" } },
+        "GamepadMainActionBarFrame", BARS, "IronbarkImmersiveTarget" } },
     { wake = "shift", linger = 0.2, frames = { "MultiBarBottomLeft" } },
     { wake = "ctrl", linger = 0.2, frames = { "MultiBarBottomRight" } },
     { wake = "drag", frames = { "MultiBarRight", "MultiBarLeft", "MultiBar5", "MultiBar6", "MultiBar7" } },
@@ -109,14 +110,39 @@ end
 -------------------------------------------------------------------------------
 --  Health and mana: two slim bars above the button row
 -------------------------------------------------------------------------------
--- settings an earlier version changed for the mode (nameplates): put back once
-local function OldCVarsBack()
-    local saved = ns.db.immersivePlates
-    if saved == nil then return end
+-- Game settings the interface part changes; what they were is saved and put
+-- back on leaving. (They can't change in combat: that waits for its end.)
+local HUD_CVARS = {
+    nameplateSelectedAlpha = "0", -- your target's own nameplate: the bar at the top shows it
+}
+
+local function HudCVars()
     ns.RunOutOfCombat("immersivePlates", function()
-        if type(saved) == "string" then saved = { nameplateShowEnemies = saved } end
-        for name, value in pairs(saved) do pcall(SetCVar, name, value) end
-        ns.db.immersivePlates = nil
+        local saved = ns.db.immersivePlates
+        if type(saved) == "string" then saved = { nameplateShowEnemies = saved } end -- as first saved
+        local on = HudWanted()
+        if saved then
+            -- everything back when leaving; settings this version no longer changes, always
+            for name, value in pairs(saved) do
+                if not (on and HUD_CVARS[name]) then
+                    pcall(SetCVar, name, value)
+                    saved[name] = nil
+                end
+            end
+        end
+        if not on then
+            ns.db.immersivePlates = nil
+            return
+        end
+        saved = saved or {}
+        for name, value in pairs(HUD_CVARS) do
+            local cur = GetCVar(name)
+            if cur ~= nil then
+                if saved[name] == nil then saved[name] = cur end
+                pcall(SetCVar, name, value)
+            end
+        end
+        ns.db.immersivePlates = saved
     end)
 end
 
@@ -215,6 +241,98 @@ local function BuildBars()
 end
 
 -------------------------------------------------------------------------------
+--  The target: name over one wide health bar at the top middle. Display
+--  only (no clicks), so it comes and goes in combat like any other frame.
+-------------------------------------------------------------------------------
+local targetBar
+local SCALE100 = CurveConstants and CurveConstants.ScaleTo100
+
+local function UpdateTarget()
+    local f = targetBar
+    if not f then return end
+    if not (HudWanted() and UnitExists("target")) then
+        f:Hide()
+        return
+    end
+    f:Show()
+    local hb = f.health
+    pcall(function()
+        hb:SetMinMaxValues(0, UnitHealthMax("target"))
+        hb:SetValue(UnitHealth("target"))
+    end)
+    -- players in class colors, everyone else in the game's hostile / neutral /
+    -- friendly color (as on their nameplate); grey once dead
+    local okP, isPlayer = pcall(UnitIsPlayer, "target")
+    local okD, dead = pcall(UnitIsDeadOrGhost, "target")
+    local cc
+    if okP and not isSecret(isPlayer) and isPlayer then
+        local ok, _, token = pcall(UnitClass, "target")
+        if ok and token and not isSecret(token) then cc = RAID_CLASS_COLORS and RAID_CLASS_COLORS[token] end
+    end
+    if okD and not isSecret(dead) and dead then
+        hb:SetStatusBarColor(0.5, 0.5, 0.5)
+    elseif cc then
+        hb:SetStatusBarColor(cc.r, cc.g, cc.b)
+    elseif not pcall(function() hb:SetStatusBarColor(UnitSelectionColor("target")) end) then
+        hb:SetStatusBarColor(0.9, 0.1, 0.1)
+    end
+    -- "Mottled Boar", its level after it in the difficulty color
+    pcall(f.name.SetText, f.name, UnitName("target"))
+    local okL, lvl = pcall(UnitLevel, "target")
+    if okL and lvl and not isSecret(lvl) then
+        local c = lvl > 0 and GetQuestDifficultyColor and GetQuestDifficultyColor(lvl) or { r = 1, g = 0.1, b = 0.1 }
+        f.level:SetText(lvl > 0 and lvl or "??")
+        f.level:SetTextColor(c.r, c.g, c.b)
+    else
+        f.level:SetText("")
+    end
+    if not (UnitHealthPercent and SCALE100
+        and pcall(function() f.percent:SetFormattedText("%d%%", UnitHealthPercent("target", true, SCALE100)) end)) then
+        f.percent:SetText("")
+    end
+end
+
+local function BuildTarget()
+    if targetBar then return end
+    local f = CreateFrame("Frame", "IronbarkImmersiveTarget", UIParent)
+    f:SetFrameStrata("LOW")
+    f:SetSize(420, 14)
+    f:SetPoint("TOP", UIParent, "TOP", 0, -56)
+    f:EnableMouse(false)
+    local hb = CreateFrame("StatusBar", nil, f)
+    hb:SetAllPoints()
+    if ns.BlockKit and ns.BlockKit.BAR then hb:SetStatusBarTexture(ns.BlockKit.BAR) end
+    hb:SetMinMaxValues(0, 1)
+    hb:SetValue(1)
+    hb:EnableMouse(false)
+    local bg = hb:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0.06, 0.05, 0.03, 0.8)
+    local edge = hb:CreateTexture(nil, "BACKGROUND", nil, -1)
+    edge:SetPoint("TOPLEFT", -1, 1)
+    edge:SetPoint("BOTTOMRIGHT", 1, -1)
+    edge:SetColorTexture(BRONZE[1], BRONZE[2], BRONZE[3], 0.9)
+    f.health = hb
+    f.name = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    f.name:SetPoint("BOTTOM", f, "TOP", 0, 5)
+    f.level = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.level:SetPoint("LEFT", f.name, "RIGHT", 6, 0)
+    f.percent = hb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local font = f.percent:GetFont()
+    if font then f.percent:SetFont(font, 10, "OUTLINE") end
+    f.percent:SetPoint("CENTER")
+
+    f:SetScript("OnEvent", UpdateTarget)
+    for _, e in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_NAME_UPDATE", "UNIT_FACTION", "UNIT_LEVEL" }) do
+        pcall(f.RegisterUnitEvent, f, e, "target")
+    end
+    f:RegisterEvent("PLAYER_TARGET_CHANGED")
+    f:RegisterEvent("PLAYER_ENTERING_WORLD")
+    f:Hide()
+    targetBar = f
+end
+
+-------------------------------------------------------------------------------
 --  HUD fade
 -------------------------------------------------------------------------------
 -- health or mana below full, out of combat (in combat the game hides the
@@ -309,12 +427,6 @@ end
 driver:SetScript("OnEvent", function() if driver:GetScript("OnUpdate") then Decide() end end)
 pcall(driver.RegisterEvent, driver, "MODIFIER_STATE_CHANGED")
 
--- the small target frame at the top middle (SmallFrames.lua) follows the mode
-local function TargetFrameSwap()
-    ns.db.immersiveTarget = HudWanted()
-    if ns.RefreshImmersiveTarget then ns.RefreshImmersiveTarget() end
-end
-
 local function HudOn()
     local now = GetTime()
     for _, g in ipairs(GROUPS) do
@@ -322,7 +434,9 @@ local function HudOn()
         g.last = now - (g.linger or LINGER) + 1.5 -- a moment to see it go
     end
     since = 0
-    OldCVarsBack()
+    HudCVars()
+    pcall(BuildTarget)
+    pcall(UpdateTarget)
     pcall(BuildBars)
     if bars then
         bars:Show()
@@ -330,14 +444,13 @@ local function HudOn()
         pcall(PlaceBars)
         UpdateBars()
     end
-    TargetFrameSwap()
     driver:SetScript("OnUpdate", OnUpdate)
     if ns.SetChatHidden and ns.db.chatPolish and not ns.db.chatHidden then ns.SetChatHidden(true, true) end
 end
 
 local function HudOff()
-    OldCVarsBack()
-    TargetFrameSwap()
+    HudCVars()
+    pcall(UpdateTarget)
     if not driver:GetScript("OnUpdate") then return end
     driver:SetScript("OnUpdate", nil)
     for _, g in ipairs(GROUPS) do
@@ -375,7 +488,7 @@ function ns.SetImmersive(on, quiet)
     elseif missing and ns.db.immersiveCamera then
         ns.Print("Immersive mode on. This client doesn't have the over-the-shoulder camera settings, so only the zoom and the interface changed. /ibui immersive to leave.")
     else
-        ns.Print("Immersive mode on: one button row with your health and mana above it, left and right (hold Shift or Ctrl for those rows), target at the top; the rest under your mouse. /ibui immersive to leave.")
+        ns.Print("Immersive mode on: one button row with your health and mana above it, left and right (hold Shift or Ctrl for those rows), your target as a bar at the top; the rest under your mouse. /ibui immersive to leave.")
     end
 end
 
@@ -391,10 +504,7 @@ BINDING_HEADER_IRONBARKUI = "Ironbark UI"
 BINDING_NAME_IRONBARKUI_IMMERSIVE = "Immersive mode on / off"
 
 ns.OnLogin(function()
-    if not ns.ImmersiveOn() then
-        ns.db.immersiveTarget = false
-        return
-    end
+    if not ns.ImmersiveOn() then return end
     Apply(false)
     -- the game resets its action camera while logging in
     C_Timer.After(2, function() if ns.ImmersiveOn() then CameraOn(false) end end)
