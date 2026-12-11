@@ -855,6 +855,30 @@ local PAD_LAYOUTS = {
             RIGHT = I({ "Conjured Purified Water", "Refreshing Spring Water", "Melon Juice", "Shiny Red Apple" }),
         },
     },
+    SHAMAN = {
+        -- no trigger: getting around, picking a target, your shield
+        none = { UP = S("Ghost Wolf"), DOWN = S("Lightning Shield"), LEFT = M("IB Target"), RIGHT = ATT },
+        -- RT: damage
+        rt = {
+            A = S("Lightning Bolt"), X = S("Earth Shock"), Y = S("Chain Lightning"), B = S("Flame Shock"),
+            UP = S("Frost Shock"), RIGHT = S("Purge"), DOWN = S("Stormstrike"), LEFT = S("Searing Totem"),
+        },
+        -- LT: healing, weapon, healing totems
+        lt = {
+            A = S("Healing Wave"), X = S("Lesser Healing Wave"), Y = S("Chain Heal"),
+            B = S({ "Cure Poison", "Cure Disease" }),
+            UP = S({ "Windfury Weapon", "Flametongue Weapon", "Frostbrand Weapon", "Rockbiter Weapon" }),
+            RIGHT = S("Healing Stream Totem"), DOWN = S("Mana Spring Totem"), LEFT = S("Ancestral Spirit"),
+        },
+        -- LT + RT: earth and air totems, camera, food and travel home
+        both = {
+            A = S("Stoneskin Totem"), X = S("Strength of Earth Totem"),
+            Y = S({ "Windfury Totem", "Grace of Air Totem", "Tremor Totem" }), B = I("Hearthstone"),
+            UP = M("IB Zoom In"), DOWN = M("IB Zoom Out"),
+            LEFT = I({ "Minor Healthstone", "Minor Mana Potion" }),
+            RIGHT = I({ "Conjured Purified Water", "Refreshing Spring Water", "Melon Juice", "Shiny Red Apple" }),
+        },
+    },
 }
 local PAD_MODS = { "none", "rt", "lt", "both" }
 local PAD_MOD_LABEL = { none = "no trigger", lt = "LT", rt = "RT", both = "LT+RT" }
