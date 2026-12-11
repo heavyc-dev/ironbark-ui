@@ -5,6 +5,7 @@
 --  plus others named like "...MinimapButton", e.g. ClickLegend's) are gathered
 --  into a flyout. One small button on the minimap's bottom-left edge slides
 --  them out of its left side (more rows stack upward); click again to tuck away.
+--  Right-click it: Ironbark's settings.
 --  Blizzard's own minimap buttons (zoom, tracking, mail, clock, calendar,
 --  queue, addon compartment) are never touched.
 -------------------------------------------------------------------------------
@@ -64,7 +65,7 @@ local function Layout()
     local cols = math.max(1, math.min(shown, PER_ROW))
     local rows = math.max(1, math.ceil(shown / PER_ROW))
     flyout:SetSize(cols * (SIZE + GAP) - GAP, rows * (SIZE + GAP) - GAP)
-    toggle:SetShown(shown > 0 and ns.db.minimapCollect)
+    toggle:SetShown(ns.db.minimapCollect) -- stays for its right-click (settings)
 end
 
 local function Collect(btn)
@@ -149,13 +150,19 @@ local function Build()
     border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
     border:SetSize(53, 53)
     border:SetPoint("TOPLEFT")
-    toggle:SetScript("OnClick", function()
+    toggle:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    toggle:SetScript("OnClick", function(_, button)
+        if button == "RightButton" then
+            if ns.OpenOptions then ns.OpenOptions() end
+            return
+        end
         flyout:SetShown(not flyout:IsShown())
     end)
     toggle:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:SetText("Addon buttons")
-        GameTooltip:AddLine("Click to show or hide.", 1, 1, 1)
+        GameTooltip:SetText("Ironbark UI")
+        GameTooltip:AddLine("Left-click: show or hide addon buttons", 1, 1, 1)
+        GameTooltip:AddLine("Right-click: settings", 1, 1, 1)
         GameTooltip:Show()
     end)
     toggle:SetScript("OnLeave", GameTooltip_Hide)
