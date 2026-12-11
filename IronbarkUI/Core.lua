@@ -245,7 +245,7 @@ ev:SetScript("OnEvent", function(_, event, arg1)
         -- settings for features that were removed
         for _, k in ipairs({ "woodFrames", "moonBackplate", "fadeStacks", "castTexture", "chatAltMenu",
             "lStacks", "barGap", "textAlways", "mirrorTarget", "partyAlwaysShow", "partyCentered",
-            "partyStyle", "preset", "debug", "barDump", "padDump",
+            "partyStyle", "preset", "debug", "barDump", "padDump", "spellDump",
             "manaRegenFlow", "manaShow", "manaLabels", "manaPos", "manaPeak", "manaSet" }) do
             IronbarkUIDB[k] = nil
         end
@@ -304,6 +304,7 @@ local HELP = {
     { "/ibui debug", "save diagnostics (then /reload)" },
     { "/ibui trace", "turn the game's taint log on or off (for blocked-action reports)" },
     { "/ibui bars", "save what's on every action slot (then /reload)" },
+    { "/ibui spells", "save your spellbook: known spells and the ones to come (then /reload)" },
     { "/ibui pad", "save how the game's controller mode is set up (then /reload)" },
     { "/ibui reset", "Ironbark's options back to defaults (keeps your saved copies)" },
     { "/ibui help", "this list" },
@@ -361,6 +362,9 @@ SlashCmdList.IRONBARKUI = function(msg)
         if arg == "undo" then ns.UndoArrange() else StaticPopup_Show("IRONBARKUI_ARRANGE") end
     elseif cmd == "controller" then
         if arg == "undo" then ns.UndoArrangePad() else StaticPopup_Show("IRONBARKUI_PADARRANGE") end
+    elseif cmd == "spells" then
+        local ok, err = pcall(ns.DumpSpells)
+        if not ok then ns.Print("Couldn't save the spellbook: %s", tostring(err)) end
     elseif cmd == "bars" then
         ns.DumpBars()
     elseif cmd == "keybinds" then

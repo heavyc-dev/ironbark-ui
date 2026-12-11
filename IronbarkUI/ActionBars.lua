@@ -266,7 +266,7 @@ local function S(name) return { "spell", name } end
 local function I(name) return { "item", name } end
 local ATT, SHOOT = { "macro", ATT_NAME }, { "spell", "Shoot" }
 
--- the Ctrl row for every class but the druid (who has its own below)
+-- the Ctrl row for every class but the druid and shaman (who have their own below)
 local CTRL_ROW = { slot = 49, pack = true, list = {
     I("Hearthstone"), S("First Aid"), S("Cooking"), S("Fishing"), S("Find Herbs"), S("Find Minerals"),
     S("Smelting"), S("Disenchant"), S("Alchemy"), S("Blacksmithing"), S("Enchanting"), S("Engineering"),
@@ -452,7 +452,13 @@ local LAYOUTS = {
             S({ "Windfury Totem", "Grace of Air Totem" }),
             S("Tremor Totem"), S({ "Cure Poison", "Cure Disease" }), S("Ancestral Spirit"),
         } },
-        CTRL_ROW,
+        { slot = 49, list = { -- Ctrl: the totems and cooldowns for special moments, travel
+            S("Stoneclaw Totem"), S("Fire Nova Totem"), S("Magma Totem"), S("Grounding Totem"),
+            S({ "Poison Cleansing Totem", "Disease Cleansing Totem" }),
+            S({ "Nature's Swiftness", "Elemental Mastery" }), S("Mana Tide Totem"),
+            S({ "Fire Resistance Totem", "Frost Resistance Totem", "Nature Resistance Totem" }),
+            S({ "Water Walking", "Water Breathing" }), S("Astral Recall"), S("First Aid"), I("Hearthstone"),
+        } },
     },
 }
 
@@ -655,6 +661,69 @@ local function SpellBookSpell(name)
     return found
 end
 
+-- every entry on the spellbook's class pages (not General, not professions):
+-- fn(item, lineName)
+local function EachClassSpell(fn)
+    local SB = C_SpellBook
+    local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player
+    if not (SB and SB.GetNumSpellBookSkillLines and SB.GetSpellBookSkillLineInfo and SB.GetSpellBookItemInfo and bank) then
+        return false
+    end
+    for line = 2, SB.GetNumSpellBookSkillLines() or 0 do
+        local info = SB.GetSpellBookSkillLineInfo(line)
+        if info and not info.isGuild and not info.offSpecID then
+            for i = info.itemIndexOffset + 1, info.itemIndexOffset + info.numSpellBookItems do
+                local item = SB.GetSpellBookItemInfo(i, bank)
+                if item then fn(item, info.name) end
+            end
+        end
+    end
+    return true
+end
+
+-- spells you know that sit on none of the given slots (names, book order)
+local function SpellsNotOn(slots)
+    local onBar = {}
+    for _, slot in ipairs(slots) do
+        local kind, name = SlotName(slot)
+        if kind == "spell" and name then onBar[name] = true end
+    end
+    local out, seen = {}, {}
+    EachClassSpell(function(item)
+        if item.itemType == Enum.SpellBookItemType.Spell and not item.isPassive and not item.isOffSpec
+            and item.name and not onBar[item.name] and not seen[item.name] then
+            seen[item.name] = true
+            out[#out + 1] = item.name
+        end
+    end)
+    return out
+end
+
+local function ReportNotOn(slots, where)
+    local ok, list = pcall(SpellsNotOn, slots)
+    if ok and #list > 0 then
+        ns.Print("Spells you know that aren't on %s: %s", where, table.concat(list, ", "))
+    end
+end
+
+-- /ibui spells (support): the spellbook's class pages - what you know and
+-- what is still to come - saved for reading after a /reload
+function ns.DumpSpells()
+    local out, types = {}, {}
+    for name, v in pairs(Enum and Enum.SpellBookItemType or {}) do types[v] = name end
+    local ok = EachClassSpell(function(item, line)
+        local id = item.spellID or item.actionID
+        local level = id and C_Spell and C_Spell.GetSpellLevelLearned and select(2, pcall(C_Spell.GetSpellLevelLearned, id))
+        out[#out + 1] = ("%s | %s | %s | %s%s | level %s"):format(tostring(line), tostring(item.name), tostring(id),
+            tostring(types[item.itemType] or item.itemType), item.isPassive and " passive" or "", tostring(level))
+    end)
+    if not ok then return ns.Print("This client's spellbook can't be read that way.") end
+    local _, class = UnitClass("player")
+    table.insert(out, 1, ("%s level %s"):format(tostring(class), tostring(UnitLevel("player"))))
+    ns.db.spellDump = out
+    ns.Print("Saved %d spellbook entries. /reload so they can be read from SavedVariables.", #out - 1)
+end
+
 -- puts the wanted thing on the cursor; returns true + the name it took (an
 -- entry's name may be a list of alternatives: the first one you have)
 local function PickOne(kind, name, avoid)
@@ -767,6 +836,9 @@ function ns.Arrange(quiet) -- quiet: no reload prompt (the setup flow reloads on
         HUNTER = "F / Z = Aspect of the Hawk / Monkey, X = Feign Death.",
     }
     ns.Print("Arranged. %s /ibui arrange undo to put your old bars back.", keys[class] or "")
+    local all = {}
+    for slot = 1, 120 do all[#all + 1] = slot end
+    ReportNotOn(all, "your bars")
 
     -- ClickLegend: same auto-attack for its enemy Wrath / Starfire / Moonfire
     if class ~= "DRUID" then return end
@@ -958,6 +1030,11 @@ function ns.ArrangePad()
     ClearCursor()
     if #missing > 0 then ns.Print("Not learned / not found yet (button left as it was): %s", table.concat(missing, ", ")) end
     if #notPlaced > 0 then ns.Print("Not placed: %s", table.concat(notPlaced, ", ")) end
+    local padSlots = {}
+    for _, mod in ipairs(PAD_MODS) do
+        for _, slot in pairs(map[mod] or {}) do padSlots[#padSlots + 1] = slot end
+    end
+    ReportNotOn(padSlots, "the controller")
     ns.Print("Controller bars arranged: RT = damage, LT = heals and buffs, LT+RT = forms, zoom and food; "
         .. "D-pad alone = Travel Form, Walk on Air, target, attack. /ibui controller undo puts them back.")
 end
