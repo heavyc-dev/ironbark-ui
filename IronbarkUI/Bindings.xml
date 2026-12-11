@@ -1,0 +1,5 @@
+<Bindings>
+    <Binding name="IRONBARKUI_IMMERSIVE" header="IRONBARKUI" category="ADDONS">
+        if IronbarkUI and IronbarkUI.ToggleImmersive then IronbarkUI.ToggleImmersive() end
+    </Binding>
+</Bindings>

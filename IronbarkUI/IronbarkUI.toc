@@ -30,5 +30,6 @@ Quest.lua
 Gather.lua
 Minimap.lua
 Meters.lua
+Immersive.lua
 Setup.lua
 Options.lua

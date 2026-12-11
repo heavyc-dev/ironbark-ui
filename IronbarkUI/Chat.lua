@@ -1012,7 +1012,9 @@ local autoTimer
 function ns.ChatActivity()
     if ns.chatAutoHidden then ns.SetChatHidden(false, true) end
     if autoTimer then autoTimer:Cancel() autoTimer = nil end
-    if not ns.db.chatAutoHide or ns.db.chatHidden then return end
+    -- immersive mode hides chat the same way, whatever the auto-hide switch says
+    local auto = ns.db.chatAutoHide or (ns.db.immersive and ns.db.immersiveHud)
+    if not auto or ns.db.chatHidden then return end
     autoTimer = C_Timer.NewTimer(AUTO_HIDE_DELAY, function()
         autoTimer = nil
         if IsHidden() then return end

@@ -127,6 +127,15 @@ the addon.
   - Druid damage spells are plain spells, so holding the key keeps casting
     (ClickLegend's mouse rules for them start auto-attack if installed).
 
+## Immersive mode
+
+`/ibui immersive` (or a key: Keybindings > AddOns > Ironbark UI) switches to a
+calmer view and back, instantly: the camera moves in over your shoulder, and
+bars, your own frame, buffs, minimap, quest tracker and chat stay out of sight
+until you fight, pick a target or move the mouse over them. Party, raid and
+target frames stay. Leaving puts your zoom and camera settings back. Options >
+Immersive mode turns the camera or the fading off separately.
+
 ## Options
 
 Esc > Options > AddOns > Ironbark UI, or `/ibui`: Apply, Revert everything, UI

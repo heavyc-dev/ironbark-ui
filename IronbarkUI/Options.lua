@@ -287,6 +287,17 @@ local function Build()
     Checkbox("lootPopups", "Loot pop-ups",
         "Everything else you pick up flashes the same way, the name in the item's quality color: drops, quest rewards, things you buy.")
 
+    Page("Immersive mode")
+    Checkbox("immersive", "Immersive mode",
+        "A calmer way to play with the same layout: the camera sits over your shoulder and the interface stays out of sight until you need it. Switch any time, in combat too, with /ibui immersive or a key (Options > Keybindings > AddOns > Ironbark UI). Turning it off puts the camera back where it was.",
+        function() ns.SetImmersive(ns.db.immersive, true) end)
+    Checkbox("immersiveCamera", "Over-the-shoulder camera",
+        "In immersive mode the camera zooms in and moves to one side, with you standing lower left of the middle (the game's own action camera). Your zoom and camera settings are saved and put back when you leave.",
+        function() ns.RefreshImmersive() end)
+    Checkbox("immersiveHud", "Interface only when needed",
+        "In immersive mode your bars, micro menu, bags, XP bar, own frame and buffs show in combat, with a target, or under your mouse, and fade a few seconds later. The minimap and quest tracker show under your mouse only; chat hides until someone talks or you hover it. Party, raid and target frames stay.",
+        function() ns.RefreshImmersive() end)
+
     Page("Minimap & meters")
     Header("Minimap")
     Checkbox("minimapCollect", "Tuck addon buttons into one button",

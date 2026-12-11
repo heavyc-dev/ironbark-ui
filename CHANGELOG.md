@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Immersive mode (/ibui immersive, a key binding under Keybindings > AddOns,
+  or Options > Immersive mode): the camera moves in over your shoulder and
+  the interface stays out of sight until it is needed. Bars, micro menu,
+  bags, XP bar, your own frame and buffs show in combat, with a target or
+  under the mouse, then fade; the minimap and quest tracker show under the
+  mouse; chat hides until someone talks. Party, raid and target frames stay.
+  Switches instantly, in combat too; leaving puts your zoom and camera
+  settings back. The camera and the fading can each be turned off.
+
 ## 1.3.0
 
 - Party circles: a shape option for the raid-style party frames (Options >

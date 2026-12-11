@@ -696,6 +696,8 @@ local function Tick()
         bg:SetAlpha(wantBg > a and math.min(1, a + BG_SPEED) or math.max(0, a - BG_SPEED))
     end
     -- combat fade
+    -- (immersive mode fades the tracker itself: Immersive.lua)
+    if ns.db.immersive and ns.db.immersiveHud then return over or bg:GetAlpha() > 0 end
     local want = (ns.db.questFade and InCombatLockdown() and not over) and FADE_ALPHA or 1
     if tracker:GetAlpha() ~= want then tracker:SetAlpha(want) end
     if itemHolder and itemHolder:GetAlpha() ~= want then itemHolder:SetAlpha(want) end

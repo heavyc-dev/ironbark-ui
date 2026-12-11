@@ -53,6 +53,7 @@ function ns.RevertAll()
     if ns.db.keybindBackup and ns.UndoKeybinds then ns.UndoKeybinds() end
     if (ns.db.arrangeBackup or ns.db.clickLegendBackup) and ns.UndoArrange then ns.UndoArrange(true) end
     if ns.RestoreChat then ns.RestoreChat() end
+    if ns.SetImmersive then ns.SetImmersive(false, true) end -- camera back
     ns.db.welcomed = true
     if ns.db.revert and ns.Revert then
         ns.Revert() -- Edit Mode layout + game settings; reloads
