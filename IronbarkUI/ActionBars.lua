@@ -448,7 +448,8 @@ local LAYOUTS = {
         { slot = 61, list = {
             S({ "Windfury Weapon", "Flametongue Weapon", "Frostbrand Weapon", "Rockbiter Weapon" }),
             S("Lightning Shield"), S("Searing Totem"), S("Stoneskin Totem"), S("Strength of Earth Totem"),
-            S("Mana Spring Totem"), S("Healing Stream Totem"), S("Windfury Totem"), S("Grace of Air Totem"),
+            S("Earthbind Totem"), S("Mana Spring Totem"), S("Healing Stream Totem"),
+            S({ "Windfury Totem", "Grace of Air Totem" }),
             S("Tremor Totem"), S({ "Cure Poison", "Cure Disease" }), S("Ancestral Spirit"),
         } },
         CTRL_ROW,
@@ -863,12 +864,12 @@ local PAD_LAYOUTS = {
             A = S("Lightning Bolt"), X = S("Earth Shock"), Y = S("Chain Lightning"), B = S("Flame Shock"),
             UP = S("Frost Shock"), RIGHT = S("Purge"), DOWN = S("Stormstrike"), LEFT = S("Searing Totem"),
         },
-        -- LT: healing, weapon, healing totems
+        -- LT: healing, weapon, healing totems, Earthbind
         lt = {
             A = S("Healing Wave"), X = S("Lesser Healing Wave"), Y = S("Chain Heal"),
             B = S({ "Cure Poison", "Cure Disease" }),
             UP = S({ "Windfury Weapon", "Flametongue Weapon", "Frostbrand Weapon", "Rockbiter Weapon" }),
-            RIGHT = S("Healing Stream Totem"), DOWN = S("Mana Spring Totem"), LEFT = S("Ancestral Spirit"),
+            RIGHT = S("Healing Stream Totem"), DOWN = S("Mana Spring Totem"), LEFT = S("Earthbind Totem"),
         },
         -- LT + RT: earth and air totems, camera, food and travel home
         both = {
