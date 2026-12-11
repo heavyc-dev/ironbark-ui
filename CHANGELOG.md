@@ -9,8 +9,8 @@
   Ctrl for those rows) and your target as a boss-style bar at the top middle (its own nameplate
   hidden) show in combat,
   with a target, or while health or mana isn't full, then fade. Micro menu,
-  bags, XP bar, buffs, minimap and quest tracker show under the mouse; chat
-  hides until someone talks. Party and raid frames stay. Switches instantly,
+  bags, buffs and quest tracker show under the mouse; chat hides until
+  someone talks. The minimap, XP bar, party and raid frames stay. Switches instantly,
   in combat too; leaving puts your zoom, camera and game settings back. The
   camera and the interface part can each be turned off.
 - Shaman bar layout: Earthbind Totem on the Shift row, a Ctrl row of

@@ -16,9 +16,10 @@
 --      is hidden (the others stay).
 --    * All of those show in combat, with a target, or while health or mana
 --      isn't full, and fade a few seconds later.
---    * Micro menu, bags, XP bar, buffs, minimap, quest tracker: under the
---      mouse only. Chat: hidden the way auto-hide does it.
---  Party, raid and focus frames, cast bars and nameplates are left alone.
+--    * Micro menu, bags, buffs, quest tracker: under the mouse only.
+--      Chat: hidden the way auto-hide does it.
+--    * The minimap and the XP bar stay as they are.
+--  Party, raid and focus frames, cast bars and nameplates are left alone too.
 --  Showing and hiding is alpha only, so switching works in combat too (the
 --  nameplate setting waits for the fight's end).
 -------------------------------------------------------------------------------
@@ -44,9 +45,8 @@ local GROUPS = {
     { wake = "drag", frames = { "MultiBarRight", "MultiBarLeft", "MultiBar5", "MultiBar6", "MultiBar7" } },
     { never = true, frames = { "PlayerFrame", "IronbarkUISelfCircle", "IronbarkUIPet", "IronbarkShockCooldown",
         "TargetFrame", "IronbarkUITargetCircle", "IronbarkUIToT" } },
-    { frames = { "MicroMenuContainer", "BagsBar", "IronbarkBagBarToggle", "MainStatusTrackingBarContainer" } },
+    { frames = { "MicroMenuContainer", "BagsBar", "IronbarkBagBarToggle" } },
     { frames = { "BuffFrame", "DebuffFrame" } },
-    { frames = { "MinimapCluster", "IronbarkMinimapFlyout" } },
     { frames = { "IronbarkQuestTracker", "IronbarkQuestItems", "ObjectiveTrackerFrame" } },
 }
 
