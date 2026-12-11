@@ -9,9 +9,8 @@
 --      while that key is held (or under the mouse, or while you drag a spell).
 --    * Your health and mana: two slim bars just above that row, health to
 --      the left of the middle and mana to the right, in place of your own
---      frame. They are drawn by the code that draws the party blocks
---      (PartyBlocks.lua): the game's bar texture, the rounded bronze
---      outline, the game's bar text font, class-colored health.
+--      frame. They are drawn like the game's nameplates (their bar art,
+--      backing and font), to match the target's plate at the top.
 --      Heals on their way show past the health bar's fill, and the mana
 --      a spell you are casting will cost is marked on the mana bar. Your
 --      HoT icons (and the shaman's shock timer) sit above the health bar.
@@ -175,23 +174,49 @@ local function BarText(top, bar)
     return t
 end
 
--- One bar drawn by the same code as the party blocks, the target of target
--- and the pet frame: the game's bar texture, dark behind it, the rounded
--- bronze outline around it. Returns the status bar; bar.block is its frame.
+-- One bar, drawn like a nameplate's health bar where the client has that
+-- art (so your bars match the target's plate at the top); else by the code
+-- that draws the party blocks. Returns the status bar; bar.block is its frame.
+local PLATE_BAR, PLATE_BG = "UI-HUD-CoolDownManager-Bar", "UI-HUD-CoolDownManager-Bar-BG"
+
+-- the game's nameplate art is in this client
+local function PlateArt()
+    local ok, info = pcall(function() return C_Texture.GetAtlasInfo(PLATE_BAR) end)
+    return ok and info ~= nil
+end
+
 local function NewBar(parent)
     local K = ns.BlockKit
     local f = CreateFrame("Frame", nil, parent)
     f:SetSize(200, BAR_H + 2 * ONE.edge)
     f:EnableMouse(false)
-    local m = { st = ONE, edge = ONE.edge, seam = 0, plate = 0, health = BAR_H, power = 0 }
-    K.Decorate(f, m)
     local bar = CreateFrame("StatusBar", nil, f)
     bar:EnableMouse(false)
-    K.PlaceBars(f, bar, nil, m)
+    if PlateArt() then
+        -- as the game draws a nameplate's health bar (and so the target's,
+        -- at the top): its bar art over its dark backing, its font
+        bar:SetPoint("TOPLEFT", f, "TOPLEFT", ONE.edge, -ONE.edge)
+        bar:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -ONE.edge, ONE.edge)
+        bar:SetStatusBarTexture(PLATE_BAR)
+        local bg = bar:CreateTexture(nil, "BACKGROUND")
+        bg:SetAtlas(PLATE_BG)
+        bg:SetPoint("TOPLEFT", bar, "TOPLEFT", -2, 3)
+        bg:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 6, -6)
+        bar.text = Top(f):CreateFontString(nil, "OVERLAY",
+            SystemFont_NamePlate_Outlined and "SystemFont_NamePlate_Outlined" or "GameFontHighlightSmall")
+        bar.text:SetPoint("CENTER", bar, "CENTER", 0, 0)
+        pcall(bar.text.SetTextHeight, bar.text, 13)
+        bar.plateArt = true
+    else
+        -- without it: the party blocks' look
+        local m = { st = ONE, edge = ONE.edge, seam = 0, plate = 0, health = BAR_H, power = 0 }
+        K.Decorate(f, m)
+        K.PlaceBars(f, bar, nil, m)
+        bar.text = BarText(Top(f), bar)
+    end
     bar:SetMinMaxValues(0, 1)
     bar:SetValue(1)
     bar.block = f
-    bar.text = BarText(Top(f), bar)
     return bar
 end
 
@@ -281,7 +306,11 @@ local function Rider(bar, how, r, g, b, a)
         bar.clip:EnableMouse(false)
     end
     local rider = CreateFrame("StatusBar", nil, bar.clip)
-    if ns.BlockKit and ns.BlockKit.BAR then rider:SetStatusBarTexture(ns.BlockKit.BAR) end
+    if bar.plateArt then
+        rider:SetStatusBarTexture(PLATE_BAR)
+    elseif ns.BlockKit and ns.BlockKit.BAR then
+        rider:SetStatusBarTexture(ns.BlockKit.BAR)
+    end
     rider:SetStatusBarColor(r, g, b, a)
     rider:SetMinMaxValues(0, 1)
     rider:SetValue(0)
