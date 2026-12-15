@@ -34,7 +34,7 @@ end
 local function Tick(bar)
     if not (bar.start and Wanted()) then
         bar.start = nil
-        return bar:Hide()
+        return bar.holder:Hide()
     end
     if bar.plain then
         bar:SetValue(math.min(GetTime() - bar.start, bar.dur))
@@ -45,7 +45,7 @@ local function Tick(bar)
     local done = not bar.plain or GetTime() - bar.start >= bar.dur
     if done and not UnitAffectingCombat("player") then
         bar.start = nil
-        bar:Hide()
+        bar.holder:Hide()
     end
 end
 
@@ -100,10 +100,10 @@ local function Build()
         bar:SetMinMaxValues(0, 1)
         bar:SetValue(0)
         bar:SetScript("OnUpdate", Tick)
-        bar:SetScript("OnShow", function() holder:Show() end)
-        bar:SetScript("OnHide", function() holder:Hide() end)
+        -- shown and hidden by its holder (a bar inside a hidden holder gets
+        -- no "shown" of its own to bring the holder up with)
+        bar.holder = holder
         holder:Hide()
-        bar:Hide()
         bars[kind] = bar
     end
 end
@@ -111,7 +111,7 @@ end
 local function HideAll()
     for _, bar in pairs(bars or {}) do
         bar.start = nil
-        bar:Hide()
+        bar.holder:Hide()
     end
 end
 
@@ -125,7 +125,7 @@ local function OnSwing(dur, kind)
     bar.dur = bar.plain and dur or nil
     if not pcall(bar.SetMinMaxValues, bar, 0, dur) then return end
     bar:SetValue(0)
-    bar:Show()
+    bar.holder:Show()
 end
 
 -- the game's own bars: off again if Ironbark turned them on (it did so
@@ -146,7 +146,7 @@ function ns.RefreshSwingTimer()
 end
 
 local ev = CreateFrame("Frame")
-ev:SetScript("OnEvent", function(_, _, ...) OnSwing(...) end)
+ev:SetScript("OnEvent", function(_, _, ...) ns.Try("swing timer", OnSwing, ...) end)
 
 ns.OnLogin(function()
     ns.Try("swing timer", NativeOff)
