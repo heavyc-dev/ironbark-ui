@@ -149,6 +149,48 @@ end
 --  is hidden. Casting shows the real bar on top as usual. Nothing fights
 --  Blizzard's own show/fade logic.
 -------------------------------------------------------------------------------
+-- The cast bar's own background and border, copied onto another frame of
+-- the same size (same textures, same place relative to it). Only those two:
+-- everything else on a cast bar (name plate, glows, flash, shield, spark)
+-- made a mess when copied. Returns how many were copied.
+function ns.CopyCastBarArt(bar, dest)
+    local copied = 0
+    for _, k in ipairs({ "Background", "Border" }) do
+        local r = bar[k]
+        if r and r.IsObjectType and r:IsObjectType("Texture") then
+            pcall(function()
+                local layer, sub = r:GetDrawLayer()
+                local t = dest:CreateTexture(nil, layer, nil, sub)
+                local atlas = r.GetAtlas and r:GetAtlas()
+                if atlas then t:SetAtlas(atlas) else t:SetTexture(r:GetTexture()) end
+                t:SetTexCoord(r:GetTexCoord())
+                t:SetVertexColor(r:GetVertexColor())
+                t:SetBlendMode(r:GetBlendMode())
+                t:SetSize(r:GetSize())
+                for i = 1, r:GetNumPoints() do
+                    local p, rel, rp, x, y = r:GetPoint(i)
+                    t:SetPoint(p, rel == bar and dest or rel, rp, x, y)
+                end
+                if r:GetNumPoints() == 0 then t:SetAllPoints(dest) end
+                t:SetShown(r:IsShown())
+                copied = copied + 1
+            end)
+        end
+    end
+    return copied
+end
+
+-- the cast bar's fill, desaturated and tinted (how casts get their colors);
+-- false when this client lacks the atlas
+function ns.TintedCastFill(statusBar, r, g, b)
+    if not HasGreenFill() then return false end
+    statusBar:SetStatusBarTexture(GREEN_FILL)
+    local tex = statusBar:GetStatusBarTexture()
+    if tex and tex.SetDesaturated then tex:SetDesaturated(true) end
+    statusBar:SetStatusBarColor(r, g, b)
+    return true
+end
+
 local ghost
 local function BuildGhost(bar)
     if ghost then return end
@@ -158,35 +200,7 @@ local function BuildGhost(bar)
     -- high as the options and other menus, which is fine for a bar up only
     -- while casting but put this always-shown copy on top of them
     ghost:SetFrameStrata("MEDIUM")
-    -- only the bar's own background and border: everything else on a cast bar
-    -- (name plate, glows, flash, shield, spark) made a mess when copied
-    local wanted = {}
-    for _, k in ipairs({ "Background", "Border" }) do
-        local r = bar[k]
-        if r and r.IsObjectType and r:IsObjectType("Texture") then wanted[#wanted + 1] = r end
-    end
-    ghost.copied = 0
-    for _, r in ipairs(wanted) do
-        do
-            pcall(function()
-                local layer, sub = r:GetDrawLayer()
-                local t = ghost:CreateTexture(nil, layer, nil, sub)
-                local atlas = r.GetAtlas and r:GetAtlas()
-                if atlas then t:SetAtlas(atlas) else t:SetTexture(r:GetTexture()) end
-                t:SetTexCoord(r:GetTexCoord())
-                t:SetVertexColor(r:GetVertexColor())
-                t:SetBlendMode(r:GetBlendMode())
-                t:SetSize(r:GetSize())
-                for i = 1, r:GetNumPoints() do
-                    local p, rel, rp, x, y = r:GetPoint(i)
-                    t:SetPoint(p, rel == bar and ghost or rel, rp, x, y)
-                end
-                if r:GetNumPoints() == 0 then t:SetAllPoints(ghost) end
-                t:SetShown(r:IsShown())
-                ghost.copied = ghost.copied + 1
-            end)
-        end
-    end
+    ghost.copied = ns.CopyCastBarArt(bar, ghost)
     -- couldn't copy the art: a simple dark bar with a thin border instead
     if ghost.copied == 0 then
         local f = CreateFrame("Frame", nil, ghost, "BackdropTemplate")

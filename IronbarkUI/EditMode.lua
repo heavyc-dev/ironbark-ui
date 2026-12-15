@@ -336,17 +336,6 @@ local function ApplyPresetToLayout(layout, base, preset)
         if cfg.index and not sys then skipped[#skipped + 1] = key end
         if sys then
             SetAnchor(sys, cfg.anchor)
-            -- no wider than a live frame (the swing timers' Width slider can't
-            -- go under 213, so they shrink by their Scale: 50-100% in tens)
-            local fit = cfg.fitWidth and _G[cfg.fitWidth[1]]
-            local own = cfg.fitWidth and _G[cfg.fitWidth[2]]
-            if fit and own and fit:GetWidth() > 0 and own:GetWidth() > 0 then
-                local w = fit:GetWidth() * fit:GetEffectiveScale()
-                local ownW = own:GetWidth() * own:GetEffectiveScale() / own:GetScale() -- at 100%
-                local pct = math.max(50, math.min(100, math.floor(w / ownW * 10) * 10))
-                SetSlider(sys, FindSystem(base, system, index), "Scale", "EditModeSwingTimerSetting", pct,
-                    { default = 100, min = 50, step = 10 }, cfg.fitWidth[2])
-            end
             if key == "ChatFrame" and cfg.width and cfg.height then
                 -- chat size is stored split into hundreds + remainder
                 local E = "EditModeChatFrameSetting"
