@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Bars: after `/ibui arrange`, a spell you learn later goes to its button in
+  the layout by itself (out of combat), e.g. a shaman's Lightning Shield on
+  Shift+2 at level 8. A button already holding something of yours is left
+  alone, and named in chat.
+- Settings per character: a character's first copy of the settings no longer
+  takes another character's saved bars (so `/ibui arrange undo` can't put a
+  druid's spells on a shaman); such a copy already taken is dropped.
+- Shaman bars: Fire Nova (WoW Forever's renamed Fire Nova Totem) on Ctrl+2.
+  The controller summary names the shaman's buttons, not the druid's.
 - Settings are now per character. Each character starts from the settings
   you had (copied on its first login) and changes only its own from then on.
   `/ibui reset` resets the current character.

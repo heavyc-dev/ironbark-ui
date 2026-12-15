@@ -115,7 +115,7 @@ local function Build()
         else
             ns.Print("No bar layout for your class.")
         end
-    end, "Just your class's spells on the three bars; spells you haven't learned are skipped. Run it again after learning new ones. Undo: /ibui arrange undo")
+    end, "Just your class's spells on the three bars; spells you learn later go to their place by themselves. Undo: /ibui arrange undo")
     Button("Chat tabs", function() StaticPopup_Show("IRONBARKUI_CHATSETUP") end,
         "Just the chat tabs: General, Combat Log, Social, World, Loot. Undo: /ibui chatsetup undo")
 

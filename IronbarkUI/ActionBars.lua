@@ -453,7 +453,8 @@ local LAYOUTS = {
             S("Tremor Totem"), S({ "Cure Poison", "Cure Disease" }), S("Ancestral Spirit"),
         } },
         { slot = 49, list = { -- Ctrl: the totems and cooldowns for special moments, travel
-            S("Stoneclaw Totem"), S("Fire Nova Totem"), S("Magma Totem"), S("Grounding Totem"),
+            -- WoW Forever renamed Fire Nova Totem to Fire Nova (it bursts from your fire totem)
+            S("Stoneclaw Totem"), S({ "Fire Nova", "Fire Nova Totem" }), S("Magma Totem"), S("Grounding Totem"),
             S({ "Poison Cleansing Totem", "Disease Cleansing Totem" }),
             S({ "Nature's Swiftness", "Elemental Mastery" }), S("Mana Tide Totem"),
             S({ "Fire Resistance Totem", "Frost Resistance Totem", "Nature Resistance Totem" }),
@@ -772,6 +773,45 @@ local function EntryLabel(entry)
     return n or "pet summon"
 end
 
+-- the name a spell entry stands for right now: the first of its names you know
+local function KnownName(entry)
+    local names = type(entry[2]) == "table" and entry[2] or { entry[2] }
+    for _, n in ipairs(names) do
+        local ok, id = pcall(SpellBookSpell, n)
+        if ok and id then return n end
+    end
+end
+
+-- each fixed button of a layout that holds a spell: fn(slot, entry)
+local function EachLayoutSpell(layout, fn)
+    for _, group in ipairs(layout) do
+        if not group.pack then
+            for i, entry in ipairs(group.list) do
+                if entry and entry[1] == "spell" then fn(group.slot + i - 1, entry) end
+            end
+        end
+    end
+end
+
+-- [slot] = true for the layout's spell buttons whose spell you know
+local function KnownLayoutSpells(layout)
+    local known = {}
+    EachLayoutSpell(layout, function(slot, entry)
+        if KnownName(entry) then known[slot] = true end
+    end)
+    return known
+end
+
+-- the key a bar slot is bound to by /ibui keybinds (for messages)
+local KEY_NAMES = { "1", "2", "3", "4", "5", "Q", "E", "R", "F", "Z", "X", "Tab" }
+local function SlotKey(slot)
+    local key = KEY_NAMES[(slot - 1) % 12 + 1]
+    if slot >= 61 and slot <= 72 then return "Shift+" .. key end
+    if slot >= 49 and slot <= 60 then return "Ctrl+" .. key end
+    if slot >= 73 then return key .. " (stance / form page)" end
+    return key
+end
+
 local function Snapshot()
     local snap = {}
     for slot = 1, 120 do
@@ -834,8 +874,12 @@ function ns.Arrange(quiet) -- quiet: no reload prompt (the setup flow reloads on
         ROGUE = "F = Stealth (its own page), Z = Evasion, X = Vanish.",
         PRIEST = "F = Shadowform (its own page), X = Fade.",
         HUNTER = "F / Z = Aspect of the Hawk / Monkey, X = Feign Death.",
+        SHAMAN = "F = Stormstrike, Z = Purge, X = Ghost Wolf, Shift+2 = Lightning Shield.",
     }
-    ns.Print("Arranged. %s /ibui arrange undo to put your old bars back.", keys[class] or "")
+    -- from now on, spells you learn go to their place in this layout
+    ns.db.arrangeClass, ns.db.arrangeKnown = class, KnownLayoutSpells(layout)
+    ns.Print("Arranged. %s Spells you learn later go to their place by themselves. "
+        .. "/ibui arrange undo to put your old bars back.", keys[class] or "")
     local all = {}
     for slot = 1, 120 do all[#all + 1] = slot end
     ReportNotOn(all, "your bars")
@@ -884,10 +928,126 @@ function ns.UndoArrange(quiet)
         ClearCursor()
     end
     ns.db.arrangeBackup = nil
+    ns.db.arrangeClass, ns.db.arrangeKnown = nil, nil -- your own bars again: newly learned spells stay off them
     ns.Print(failed > 0 and ("Bars restored (%d buttons couldn't be put back)."):format(failed) or "Bars restored.")
     if RestoreClickLegend() then
         if not quiet then StaticPopup_Show("IRONBARKUI_RELOAD", "Your ClickLegend keys were put back.") end
     end
+end
+
+-------------------------------------------------------------------------------
+--  After /ibui arrange, a spell you learn later goes to its place in the
+--  layout by itself (out of combat). Its button is filled when it's empty or
+--  holds a copy of a spell that is also on another button (such as the copy
+--  the game drops on your bar when you learn something); then any copy of
+--  the new spell on another layout button that isn't its own is taken off.
+--  A button holding anything else is left alone and named. Each button is
+--  tried once, when its spell is first known: later changes of yours stay.
+-------------------------------------------------------------------------------
+local function CopiesOf(name)
+    local n = 0
+    for slot = 1, 120 do
+        local kind, got = SlotName(slot)
+        if kind == "spell" and got == name then n = n + 1 end
+    end
+    return n
+end
+
+local function FollowLearned()
+    local _, class = UnitClass("player")
+    local layout = LAYOUTS[class]
+    if not (layout and ns.db.arrangeClass == class) then return end
+    local known = ns.db.arrangeKnown or {}
+    ns.db.arrangeKnown = known
+    local wants = {} -- [slot] = entry, for every spell button of the layout
+    EachLayoutSpell(layout, function(slot, entry) wants[slot] = entry end)
+    local placed, blocked = {}, {}
+    EachLayoutSpell(layout, function(slot, entry)
+        local name = not known[slot] and KnownName(entry)
+        if not name then return end
+        known[slot] = true
+        local kind, got = SlotName(slot)
+        if kind == "spell" and got == name then return end
+        if kind and not (kind == "spell" and CopiesOf(got) > 1) then
+            blocked[#blocked + 1] = ("%s (%s holds %s)"):format(name, SlotKey(slot), tostring(got or kind))
+            return
+        end
+        ClearCursor()
+        if not PickOne("spell", name, {}) then return end
+        PlaceAction(slot)
+        ClearCursor()
+        placed[#placed + 1] = ("%s on %s"):format(name, SlotKey(slot))
+        -- a copy on another layout button that wants something else
+        for other, e in pairs(wants) do
+            if other ~= slot then
+                local k, n = SlotName(other)
+                local mine = type(e[2]) == "table" and tContains(e[2], name) or e[2] == name
+                if k == "spell" and n == name and not mine then
+                    PickupAction(other)
+                    ClearCursor()
+                end
+            end
+        end
+    end)
+    ClearCursor()
+    if #placed > 0 then ns.Print("Placed %s.", table.concat(placed, ", ")) end
+    if #blocked > 0 then
+        ns.Print("Learned but not moved, its button holds something of yours: %s", table.concat(blocked, ", "))
+    end
+end
+
+-- Records of another character's bars (settings copied from the account
+-- before they were per character): undoing them here would put that
+-- character's spells on these bars. Judged once your spellbook can be read
+-- (you know a spell of your own layout): a bar record with spells, none of
+-- which you know, isn't yours. ClickLegend is only ever changed for druids.
+local function DropOthersBars()
+    local _, class = UnitClass("player")
+    local layout = LAYOUTS[class]
+    if not layout then return true end
+    local readable = false
+    EachLayoutSpell(layout, function(_, entry) readable = readable or KnownName(entry) ~= nil end)
+    if not readable then return false end -- try again later
+    local function Knows(id)
+        return (IsPlayerSpell and IsPlayerSpell(id))
+            or (C_SpellBook and C_SpellBook.IsSpellKnown and C_SpellBook.IsSpellKnown(id))
+    end
+    for _, key in ipairs({ "arrangeBackup", "padArrangeBackup" }) do
+        local snap, spells, mine = ns.db[key], 0, 0
+        for _, s in pairs(type(snap) == "table" and snap or {}) do
+            if type(s) == "table" and s.kind == "spell" and s.id then
+                spells = spells + 1
+                if Knows(s.id) then mine = mine + 1 end
+            end
+        end
+        if spells >= 3 and mine == 0 then
+            ns.db[key] = nil
+            ns.Print("Dropped a saved copy of another character's bars (%s); run /ibui arrange again to save yours.",
+                key == "arrangeBackup" and "keyboard" or "controller")
+        end
+    end
+    if class ~= "DRUID" and ns.db.clickLegendBackup then ns.db.clickLegendBackup = nil end
+    return true
+end
+
+do
+    local f, pending, checkedOwners = CreateFrame("Frame"), false, false
+    f:RegisterEvent("SPELLS_CHANGED")
+    f:SetScript("OnEvent", function()
+        if pending then return end
+        pending = true
+        C_Timer.After(1, function() -- learning a spell fires this several times
+            pending = false
+            ns.RunOutOfCombat("followLearned", function()
+                if not ns.db then return end
+                if not checkedOwners then
+                    local ran, done = ns.Try("bars: owner check", DropOthersBars)
+                    checkedOwners = not ran or done -- an error: don't try again; not readable yet: do
+                end
+                ns.Try("bars: newly learned spells", FollowLearned)
+            end)
+        end)
+    end)
 end
 
 -------------------------------------------------------------------------------
@@ -1035,8 +1195,13 @@ function ns.ArrangePad()
         for _, slot in pairs(map[mod] or {}) do padSlots[#padSlots + 1] = slot end
     end
     ReportNotOn(padSlots, "the controller")
-    ns.Print("Controller bars arranged: RT = damage, LT = heals and buffs, LT+RT = forms, zoom and food; "
-        .. "D-pad alone = Travel Form, Walk on Air, target, attack. /ibui controller undo puts them back.")
+    local summary = {
+        DRUID = "RT = damage, LT = heals and buffs, LT+RT = forms, zoom and food; "
+            .. "D-pad alone = Travel Form, Walk on Air, target, attack.",
+        SHAMAN = "RT = damage and Searing Totem, LT = heals, weapon imbue and water totems, "
+            .. "LT+RT = earth and air totems, zoom and food; D-pad alone = Ghost Wolf, Lightning Shield, target, attack.",
+    }
+    ns.Print("Controller bars arranged: %s /ibui controller undo puts them back.", summary[class] or "")
 end
 
 function ns.UndoArrangePad()

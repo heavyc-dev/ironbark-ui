@@ -103,6 +103,8 @@ local BACKUP_KEYS = { "revert", "keybindBackup", "arrangeBackup", "clickLegendBa
 -- (IronbarkUIDB): records of game settings Ironbark changed, since those
 -- settings are the account's too, so any character can put them back.
 local SHARED = { revert = true, immersiveSaved = true, immersivePlates = true }
+-- records that only ever belong to the character whose bars they are
+local OWN_BARS = { "arrangeBackup", "padArrangeBackup", "clickLegendBackup", "arrangeClass", "arrangeKnown" }
 
 local function DeepCopy(v)
     if type(v) ~= "table" then return v end
@@ -261,7 +263,12 @@ ev:SetScript("OnEvent", function(_, event, arg1)
         local acct = IronbarkUIDB
         -- this character's first login with per-character settings: it
         -- starts from the settings so far (the account's, as they were)
-        if type(IronbarkUICharDB) ~= "table" then IronbarkUICharDB = DeepCopy(acct) end
+        if type(IronbarkUICharDB) ~= "table" then
+            IronbarkUICharDB = DeepCopy(acct)
+            -- but not the records of another character's bars: undoing them
+            -- here would put that character's spells on these bars
+            for _, k in ipairs(OWN_BARS) do IronbarkUICharDB[k] = nil end
+        end
         local char = IronbarkUICharDB
         for k in pairs(SHARED) do char[k] = nil end
         -- settings for features that were removed
