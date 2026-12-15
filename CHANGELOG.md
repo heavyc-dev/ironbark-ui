@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.0
 
 - Tooltips in combat: action buttons keep theirs now; only friendly units
   hide.
