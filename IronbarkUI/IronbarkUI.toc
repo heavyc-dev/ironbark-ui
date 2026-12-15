@@ -24,6 +24,7 @@ Loot.lua
 Theme.lua
 Buffs.lua
 Shaman.lua
+SwingTimer.lua
 Probe.lua
 Nameplates.lua
 QuestPlates.lua

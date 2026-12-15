@@ -135,6 +135,9 @@ local function Build()
     Checkbox("castBarAlways", "Always show cast bar",
         "Keep an empty cast bar frame on screen between casts.",
         function() if ns.UpdateCastGhost then ns.UpdateCastGhost() end end)
+    Checkbox("meleeSwing", "Swing timer on melee classes",
+        "Warriors, rogues, paladins and shamans: the game's own swing timer bars, stacked on top of the cast bar by the Ironbark layout (main hand, then off hand or ranged above it). Other classes: off.",
+        function() if ns.RefreshSwingTimer then ns.RefreshSwingTimer() end end)
     Checkbox("tooltipCursor", "Tooltips follow mouse",
         "Tooltips that normally sit in the bottom-right corner appear beside your cursor instead. Off: they stay in the corner, above the meters.")
     Checkbox("tooltipStyle", "Tooltips in the Ironbark look",

@@ -20,6 +20,7 @@ ns.defaults = {
     tooltipCursor     = true,     -- tooltips follow the mouse
     tooltipCombatHide = true,     -- combat: no friendly-unit / action button tooltips (Alt shows one)
     castBarAlways     = true,     -- empty cast bar frame stays on screen between casts
+    meleeSwing        = true,     -- melee classes: the game's swing timers, on top of the cast bar
     buffReminders     = true,     -- missing-buff icons on you, party and raid frames
     buffCombat        = true,     -- ...kept up (and clickable) in combat
     hotIcons          = true,     -- your HoTs under the left side of party frames
@@ -102,7 +103,7 @@ local BACKUP_KEYS = { "revert", "keybindBackup", "arrangeBackup", "clickLegendBa
 -- Settings are per character (IronbarkUICharDB). What stays with the account
 -- (IronbarkUIDB): records of game settings Ironbark changed, since those
 -- settings are the account's too, so any character can put them back.
-local SHARED = { revert = true, immersiveSaved = true, immersivePlates = true }
+local SHARED = { revert = true, immersiveSaved = true, immersivePlates = true, swingTimerSet = true }
 -- records that only ever belong to the character whose bars they are
 local OWN_BARS = { "arrangeBackup", "padArrangeBackup", "clickLegendBackup", "arrangeClass", "arrangeKnown" }
 

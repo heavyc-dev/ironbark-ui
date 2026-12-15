@@ -21,7 +21,7 @@
 --    three 12-wide bars stacked bottom-up and touching (Bar3 -> Bar2 ->
 --    Action Bar 1), gryphons flanking the whole block
 --    cast bar centered 345 above the bottom edge, player/target hugging its
---    ends (12 gap)
+--    ends (12 gap), the swing timers stacked on top of it
 --    party: Blizzard's classic party frames at 150% in a centered row below
 --    raid: above the chat, groups as rows of 5, class colors + power bars
 --    XP bar top of screen, minimap top-right, chat bottom-left,
@@ -32,7 +32,7 @@ local _, ns = ...
 
 -- bump when the layout below changes: players who applied an older one are
 -- offered the new one at login (layout only)
-ns.LAYOUT_VERSION = 7 -- 4: center column anchored from the bottom edge (UI scale slider); 5: cast bar row 30 lower; 6: bigger raid frames; 7: pet bar placed
+ns.LAYOUT_VERSION = 8 -- 4: center column anchored from the bottom edge (UI scale slider); 5: cast bar row 30 lower; 6: bigger raid frames; 7: pet bar placed; 8: swing timers on the cast bar
 
 ns.presets = {
     ironbark = {
@@ -87,6 +87,15 @@ ns.presets = {
         systems = {
             -- player and target hang off its ends, so all three move together
             CastBar           = { anchor = { "CENTER", "UIParent", "BOTTOM", 0, 345 } },
+            -- the game's swing timers stacked on top of the cast bar: main hand,
+            -- then off hand, then ranged (each shows only with that weapon; all
+            -- only while the swing timer setting is on, see SwingTimer.lua)
+            SwingMainHand     = { system = "SwingTimer", index = "MainHand",
+                                  anchor = { "BOTTOM", "PlayerCastingBarFrame", "TOP", 0, 6 } },
+            SwingOffHand      = { system = "SwingTimer", index = "OffHand",
+                                  anchor = { "BOTTOM", "SwingTimerMainHandFrame", "TOP", 0, 2 } },
+            SwingRanged       = { system = "SwingTimer", index = "Ranged",
+                                  anchor = { "BOTTOM", "SwingTimerOffHandFrame", "TOP", 0, 2 } },
             StatusTrackingBar = { anchor = { "TOP", "UIParent", "TOP", 0, 0 } },
             -- micro menu top-left; the bag bar sits to its right, hidden until
             -- its arrow is clicked

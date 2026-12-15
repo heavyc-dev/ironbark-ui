@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Swing timer on melee classes: warriors, rogues, paladins and shamans get
+  the game's own swing timer bars, stacked on top of the cast bar (main hand,
+  then off hand / ranged above it). Other classes keep it off. Options >
+  Swing timer on melee classes. The layout changed for this (version 8): you
+  are offered the updated layout at login.
 - Bars: after `/ibui arrange`, a spell you learn later goes to its button in
   the layout by itself (out of combat), e.g. a shaman's Lightning Shield on
   Shift+2 at level 8. A button already holding something of yours is left
