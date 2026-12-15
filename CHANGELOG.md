@@ -1,5 +1,56 @@
 # Changelog
 
+## 1.4.0
+
+- Tooltips in combat: action buttons keep theirs now; only friendly units
+  hide.
+- Swing timer on melee classes: warriors, rogues, paladins and shamans get
+  a swing timer on top of the cast bar, exactly its size and in its frame
+  art, filled in the class color (main hand; off hand or ranged above it in
+  a darker shade). Options > Swing timer on melee classes.
+- Bars: after `/ibui arrange`, a spell you learn later goes to its button in
+  the layout by itself (out of combat), e.g. a shaman's Lightning Shield on
+  Shift+2 at level 8. A button already holding something of yours is left
+  alone, and named in chat.
+- Settings per character: a character's first copy of the settings no longer
+  takes another character's saved bars (so `/ibui arrange undo` can't put a
+  druid's spells on a shaman); such a copy already taken is dropped.
+- Shaman bars: Fire Nova (WoW Forever's renamed Fire Nova Totem) on Ctrl+2.
+  The controller summary names the shaman's buttons, not the druid's.
+- Settings are now per character. Each character starts from the settings
+  you had (copied on its first login) and changes only its own from then on.
+  `/ibui reset` resets the current character.
+- Immersive mode: swing timers, thin bars between the health / mana pair and
+  the cast bar (Options > Immersive mode > Swing timers).
+- Immersive mode: health and mana bars as tall as the target plate's health
+  bar; your cast bar sits centered just above them (its own bar for this
+  mode; the usual one is hidden meanwhile).
+- Quest icons on nameplates: a sword beside the plate of something a quest
+  still needs killed, a bag for something to loot from (Options > Quests).
+- Immersive mode: a target with no nameplate to move (an ally, or out of
+  range) gets a stand-in drawn like a nameplate instead of the party-style block.
+- Immersive mode: two gold arrows over your target in the world (Options >
+  Immersive mode > Arrows over your target).
+- Immersive mode: the target at the top is its own nameplate, moved there from over its head, drawn by the
+  game's nameplate code (Options > Immersive mode > Target shown as its
+  nameplate; off: a wide party-style block). Health and mana are drawn like
+  the party blocks.
+- Immersive mode (/ibui immersive, a key binding under Keybindings > AddOns,
+  or Options > Immersive mode): the camera moves in over your shoulder and
+  the interface becomes one strip at the bottom middle. Action Bar 1 with
+  health (left) and mana (right) as two slim bars above it (hold Shift or
+  Ctrl for those rows) and your target as a boss-style bar at the top middle (its own nameplate
+  hidden) show in combat,
+  with a target, or while health or mana isn't full, then fade. Micro menu,
+  bags, buffs and quest tracker show under the mouse; chat hides until
+  someone talks. The minimap, XP bar, party and raid frames stay. Switches instantly,
+  in combat too; leaving puts your zoom, camera and game settings back. The
+  camera and the interface part can each be turned off.
+- Shaman bar layout: Earthbind Totem on the Shift row, a Ctrl row of
+  situational totems and cooldowns. /ibui arrange and /ibui controller now
+  name the spells you know that they left off; /ibui spells saves your
+  spellbook for support.
+
 ## 1.3.0
 
 - Party circles: a shape option for the raid-style party frames (Options >

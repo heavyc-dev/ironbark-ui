@@ -20,6 +20,7 @@ Frame.__index = function(_, k)
     end
 end
 function Frame:GetParent() return self.parent end
+function Frame:SetParent(p) self.parent = p end
 function Frame:IsShown() return self.shown end
 function Frame:IsVisible() return self.shown end
 function Frame:Show()
@@ -164,6 +165,14 @@ function CooldownFrame_Set() end
 function GameTooltip_Hide() end
 function StaticPopup_Show() end
 function OpenAllBags() end
+-- equipped bag slots: bag N sits in inventory slot 30 + N
+C_Container.ContainerIDToInventoryID = function(bag) return 30 + bag end
+function GetInventoryItemTexture(_, inv) return (BAGS[inv - 30] and 1) or nil end
+function IsInventoryItemLocked() return false end
+function GetInventoryItemQuality() return 1 end
+function GetInventoryItemLink() return "|cffffffff|Hitem:4500|h[Traveler's Backpack]|h|r" end
+function PickupBagFromSlot() end
+function PutItemInBag() end
 function CloseAllBags() end
 wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
 tinsert = table.insert
@@ -171,6 +180,7 @@ strtrim = function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
 UIParent = CreateFrame("Frame", "UIParent")
 GameTooltip = setmetatable({ scripts = {} }, Frame)
 BankFrame = CreateFrame("Frame", "BankFrame")
+ContainerFrameCombinedBags = CreateFrame("Frame", "ContainerFrameCombinedBags", UIParent) -- open
 UISpecialFrames, StaticPopupDialogs = {}, {}
 NORMAL_FONT_COLOR = { GetRGB = function() return 1, 0.82, 0 end }
 YES, NO = "Yes", "No"
@@ -251,6 +261,31 @@ assert(next(ns.db.bagOrder) == nil, "the broom kept the dragged order")
 assert(items[0][1] and ns.db.bagPins[items[0][1][1]], "pinned items are not first after sorting")
 Check("sort")
 
+-- equipped bags row: shown, hover fades the rest, right-click empties a bag
+ns.db.bagSlotsShown = true
+ns.RefreshBags()
+Check("bag slots row")
+local slotButtons = {}
+for _, f in ipairs(frames) do
+    if f.kind == "ItemButton" and not f.template and f.shown then slotButtons[#slotButtons + 1] = f end
+end
+assert(#slotButtons == 4, "bag slot buttons shown: " .. #slotButtons)
+slotButtons[1].scripts.OnEnter(slotButtons[1])
+slotButtons[1].scripts.OnLeave(slotButtons[1])
+local function Count(bag)
+    local n = 0
+    for _ in pairs(items[bag] or {}) do n = n + 1 end
+    return n
+end
+assert(Count(1) > 0, "test needs items in bag 1")
+cursor = nil -- the drag test above leaves an item on the cursor
+local before = Count(0) + Count(1) + Count(2)
+slotButtons[1].scripts.OnClick(slotButtons[1], "RightButton") -- no menus here: empties at once
+RunTimers(60)
+assert(Count(1) == 0, "bag 1 still has " .. Count(1) .. " items")
+assert(Count(0) + Count(2) == before, "items were lost while emptying")
+Check("empty a bag")
+
 -- bank
 Fire("BANKFRAME_OPENED")
 RunTimers(3)
@@ -263,6 +298,19 @@ ns.RefreshBags()
 Check("bank, sections view")
 Fire("BANKFRAME_CLOSED")
 assert(not bank.shown, "bank window stayed open")
+
+-- controller mode: Blizzard's bag comes back (the gamepad steps through it), ours steps aside
+local blizzBag = ContainerFrameCombinedBags
+assert(blizzBag.parent ~= UIParent, "Blizzard's bag was not parked")
+ns.ControllerMode = function() return true end
+ns.ApplyBagMode()
+assert(blizzBag.parent == UIParent, "Blizzard's bag did not come back in controller mode")
+assert(not bags.shown, "our bag window stayed up in controller mode")
+ns.ControllerMode = function() return false end
+ns.ApplyBagMode()
+assert(blizzBag.parent ~= UIParent, "Blizzard's bag was not parked again")
+assert(bags.shown, "our bag window did not come back with the keyboard")
+Check("controller mode")
 
 bags:Hide()
 print("bags: all checks passed (" .. #frames .. " frames made)")

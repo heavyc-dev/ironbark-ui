@@ -766,6 +766,7 @@ end)
 HOTS = {
     DRUID  = { 774, 8936 },   -- Rejuvenation, Regrowth
     PRIEST = { 139, 17 },     -- Renew, Power Word: Shield
+    SHAMAN = { 324 },         -- Lightning Shield (only ever on you), with its charges
 }
 local myHots -- { { name, icon } } for the HoTs you know
 
@@ -815,6 +816,8 @@ local function HotIcon(h, i)
     f.cd:SetReverse(true)
     f.cd:SetDrawEdge(false)
     if f.cd.SetHideCountdownNumbers then f.cd:SetHideCountdownNumbers(true) end
+    f.count = f:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+    f.count:SetPoint("BOTTOMRIGHT", 2, -1)
     if i == 1 then
         f:SetPoint(h.raid and "TOPRIGHT" or "TOPLEFT", h, h.raid and "TOPRIGHT" or "TOPLEFT")
     elseif h.raid then
@@ -840,6 +843,7 @@ local HOT_RANKS = {
                8936, 8938, 8939, 8940, 8941, 9750, 9856, 9857, 9858 },             -- Regrowth
     PRIEST = { 139, 6074, 6075, 6076, 6077, 6078, 10927, 10928, 10929, 25315,     -- Renew
                17, 592, 600, 3747, 6065, 6066, 10898, 10899, 10900, 10901 },     -- Power Word: Shield
+    SHAMAN = { 324, 325, 905, 945, 8134, 10431, 10432 },                       -- Lightning Shield
 }
 local engine = {} -- [member frame] = { host, container, unit }
 local engineOK -- nil = not tried, false = unavailable
@@ -868,6 +872,12 @@ local function InitHotButton(button)
     if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(true) end
     button:SetIcon(icon)
     button:SetDurationCooldown(cd)
+    -- stacks / charges (Lightning Shield): the game fills it in, in combat too
+    if button.SetApplicationCount then
+        local count = button:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+        count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 2, -1)
+        pcall(button.SetApplicationCount, button, count)
+    end
 end
 
 local function EngineFor(m)
@@ -934,6 +944,9 @@ local function PlaceEngineHots()
         -- under the frame's left side; raid frames: inside the health bar's
         -- top-right corner
         local anchor = (e.raid and m.healthBar) or m.manabar or (ns.PartyFoot and ns.PartyFoot(m)) or m
+        -- immersive mode: your own row sits above its health bar instead
+        local spot = m == PlayerFrame and ns.ImmersiveHotAnchor and ns.ImmersiveHotAnchor()
+        if spot and spot:GetLeft() then anchor = spot end
         local x, y
         if e.raid then
             x, y = anchor:GetRight(), anchor:GetTop()
@@ -987,6 +1000,8 @@ local function UpdateHots()
                     n = n + 1
                     local f = HotIcon(h, n)
                     f.tex:SetTexture(hot.icon)
+                    local apps = aura.applications
+                    f.count:SetText((not isSecret(apps) and type(apps) == "number" and apps > 1) and apps or "")
                     local dur, exp = aura.duration, aura.expirationTime
                     if not isSecret(dur) and not isSecret(exp) and dur and exp and dur > 0 then
                         f.cd:SetCooldown(exp - dur, dur)
@@ -1002,6 +1017,12 @@ local function UpdateHots()
     end
 end
 ns.RefreshHots = function() ResolveHots() UpdateHots() end
+-- the row under your own frame (Shaman.lua puts the shock timer beside it)
+ns.PlayerHotHost = function()
+    local e = PlayerFrame and engine[PlayerFrame]
+    if e then return e.host end
+    return PlayerFrame and hotHolders[PlayerFrame]
+end
 ns.PlaceHots = function() pcall(UpdateHots) end -- after the party row moves
 
 -- HoTs refresh straight away (no queue): their own events, per party unit,

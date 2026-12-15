@@ -115,7 +115,7 @@ local function Build()
         else
             ns.Print("No bar layout for your class.")
         end
-    end, "Just your class's spells on the three bars; spells you haven't learned are skipped. Run it again after learning new ones. Undo: /ibui arrange undo")
+    end, "Just your class's spells on the three bars; spells you learn later go to their place by themselves. Undo: /ibui arrange undo")
     Button("Chat tabs", function() StaticPopup_Show("IRONBARKUI_CHATSETUP") end,
         "Just the chat tabs: General, Combat Log, Social, World, Loot. Undo: /ibui chatsetup undo")
 
@@ -135,13 +135,16 @@ local function Build()
     Checkbox("castBarAlways", "Always show cast bar",
         "Keep an empty cast bar frame on screen between casts.",
         function() if ns.UpdateCastGhost then ns.UpdateCastGhost() end end)
+    Checkbox("meleeSwing", "Swing timer on melee classes",
+        "Warriors, rogues, paladins and shamans: a swing timer on top of the cast bar, the cast bar's size and frame, filled in your class color (main hand; off hand or ranged above it). Fills over each swing and goes after the fight.",
+        function() if ns.RefreshSwingTimer then ns.RefreshSwingTimer() end end)
     Checkbox("tooltipCursor", "Tooltips follow mouse",
         "Tooltips that normally sit in the bottom-right corner appear beside your cursor instead. Off: they stay in the corner, above the meters.")
     Checkbox("tooltipStyle", "Tooltips in the Ironbark look",
         "Bronze tooltip edge, players' names and health bar in their class color. Turning off needs /reload.",
         function() if ns.RefreshTooltips then ns.RefreshTooltips() end end)
     Checkbox("tooltipCombatHide", "Fewer tooltips in combat",
-        "In combat, no tooltips for friendly units (players, pets, NPCs and their frames) or action buttons. Enemies, items, loot, buffs and debuffs, the minimap and interface buttons keep theirs. Hold Alt to see a hidden one anyway.")
+        "In combat, no tooltips for friendly units (players, pets, NPCs and their frames). Enemies, action buttons, items, loot, buffs and debuffs, the minimap and interface buttons keep theirs. Hold Alt to see a hidden one anyway.")
 
     Header("Party & raid")
     -- party size next to your own frame's bars; the frames are saved in the
@@ -225,8 +228,13 @@ local function Build()
         "Keeps the buff and dispel icons clickable in combat: bright while needed, hidden while not (the game hides auras in combat, so buffs go by what was missing just before the pull; debuffs you can remove are drawn by the game itself on party frames, and sit dim in raids). Their spots are fixed when combat starts, so a hidden spot still casts if you click it.",
         function() if ns.RefreshBuffReminders then ns.RefreshBuffReminders() end end)
     Checkbox("hotIcons", "Your HoTs on your, party and raid frames",
-        "Your heal-over-time spells and shields (Rejuvenation, Regrowth, Renew, Power Word: Shield) under the left side of your own and each teammate's frame (inside the top-right corner of raid frames), with a timer. Updates in combat.",
+        "Your heal-over-time spells and shields (Rejuvenation, Regrowth, Renew, Power Word: Shield; a shaman's Lightning Shield with its charges) under the left side of your own and each teammate's frame (inside the top-right corner of raid frames), with a timer. Updates in combat.",
         function() if ns.RefreshHots then ns.RefreshHots() end end)
+    if select(2, UnitClass("player")) == "SHAMAN" then
+        Checkbox("shockCooldown", "Shock cooldown",
+            "When you cast Earth, Flame or Frost Shock, its icon shows beside Lightning Shield under your frame with the time until you can shock again.",
+            function() if ns.RefreshShock then ns.RefreshShock() end end)
+    end
     Button("Preview buff icons", function() if ns.ToggleBuffTest then ns.ToggleBuffTest() end end,
         "Shows every buff reminder icon on your frames so you can see where they sit. Click again to stop. Same as /ibui buffs test.")
 
@@ -269,13 +277,41 @@ local function Build()
     Checkbox("questTracker", "Ironbark quest tracker",
         "Grouped by zone under the minimap. Click a zone to collapse, Ctrl-click to pin; Shift-click a quest to link it in chat; right-click a quest, zone or the title for a menu (stop tracking, share, abandon...). Mouse wheel scrolls. Drag its bottom-left corner to resize.",
         function() if ns.RefreshQuest then ns.RefreshQuest() end end)
+    Checkbox("questPlates", "Quest icons on nameplates",
+        "A small icon beside the nameplate of anything one of your quests still needs: a sword for something to kill, a bag for something to loot from. It goes when that objective is done.",
+        function() if ns.RefreshQuestPlates then ns.RefreshQuestPlates() end end)
+    Checkbox("questItems", "Quest item buttons",
+        "A button beside a quest whose item you use (\"Use: ...\"): click it to use the item. Uses the game's own quest items and, with Questie, the items Questie knows each quest needs. Set out of combat; in combat the list holds still so the buttons stay beside their quests.",
+        function() if ns.RefreshQuest then ns.RefreshQuest() end end)
 
     Checkbox("gatherPopups", "Gathering pop-ups",
         "What you skin, mine, pick or fish flashes mid-screen like quest progress does: \"Light Leather +2 (14)\", the bracket being how many you now carry. Gathering skill-ups too.")
     Checkbox("craftPopups", "Crafting pop-ups",
         "What you make flashes the same way: \"Linen Bandage +1 (12)\", in the item's quality color. Skill-ups in crafting professions, Cooking and First Aid too: \"Tailoring: 87\".")
+    Checkbox("weaponPopups", "Weapon skill pop-ups",
+        "When a weapon skill or Defense goes up, \"Maces +1\" with \"23/45\" under it floats up and fades beside your target's frame, on the side away from the middle of the screen.")
     Checkbox("lootPopups", "Loot pop-ups",
         "Everything else you pick up flashes the same way, the name in the item's quality color: drops, quest rewards, things you buy.")
+
+    Page("Immersive mode")
+    Checkbox("immersive", "Immersive mode",
+        "A calmer way to play with the same layout: the camera sits over your shoulder and the interface stays out of sight until you need it. Switch any time, in combat too, with /ibui immersive or a key (Options > Keybindings > AddOns > Ironbark UI). Turning it off puts the camera back where it was.",
+        function() ns.SetImmersive(ns.db.immersive, true) end)
+    Checkbox("immersiveCamera", "Over-the-shoulder camera",
+        "In immersive mode the camera zooms in and moves to one side, with you standing lower left of the middle (the game's own action camera; its motion-sickness options \"Keep Character Centered\" and \"Reduce Camera Motion\" are switched off meanwhile). Your zoom and camera settings are saved and put back when you leave.",
+        function() ns.RefreshImmersive() end)
+    Checkbox("immersiveHud", "Interface only when needed",
+        "In immersive mode the interface is one strip at the bottom middle: Action Bar 1, with your health (left) and mana (right) as two slim bars above it (hold Shift or Ctrl to see those rows), and your target at the top middle, like a boss bar (the nameplate over its head is hidden; the others stay). They show in combat, with a target, or while health or mana isn't full, then fade. Your own frame and the target frame are hidden. The micro menu, bags, buffs and quest tracker show under your mouse only; the minimap and XP bar stay; chat hides until someone talks or you hover it. Party and raid frames stay.",
+        function() ns.RefreshImmersive() end)
+    Checkbox("immersivePlate", "Target shown as its nameplate",
+        "The target's own nameplate is moved from over its head to the top middle, exactly as the game draws it. While the target has no nameplate (an ally, or something too far away or off screen) a stand-in drawn like a nameplate takes its place, with health and name only. Off: a wide block like a party member's instead.",
+        function() ns.RefreshImmersive() end)
+    Checkbox("immersiveSwing", "Swing timers",
+        "A thin bar above your health and mana fills over each weapon swing (main hand; off hand or ranged above it). The game's own swing timer bars are hidden meanwhile.",
+        function() ns.RefreshImmersive() end)
+    Checkbox("immersiveMark", "Arrows over your target",
+        "Two small gold arrows face each other over your target in the world, where its nameplate would be, so you can tell which one it is with the nameplate moved to the top.",
+        function() ns.RefreshImmersive() end)
 
     Page("Minimap & meters")
     Header("Minimap")

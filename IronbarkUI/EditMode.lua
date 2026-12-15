@@ -650,6 +650,7 @@ ns.REVERT_CVARS = {
     "statusText", "statusTextDisplay", "combinedBags", "expandBagBar",
     "raidFramesDisplayPowerBars", "raidFramesDisplayOnlyHealerPowerBars",
     "autoLootDefault", "ActionButtonUseKeyHeldSpell", "raidFramesHealthText", "showTargetOfTarget",
+    "showSwingTimer",
 }
 
 function ns.Revert()

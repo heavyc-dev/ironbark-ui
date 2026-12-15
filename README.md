@@ -127,12 +127,27 @@ the addon.
   - Druid damage spells are plain spells, so holding the key keeps casting
     (ClickLegend's mouse rules for them start auto-attack if installed).
 
+## Immersive mode
+
+`/ibui immersive` (or a key: Keybindings > AddOns > Ironbark UI) switches to a
+calmer view and back, instantly: the camera moves in over your shoulder and the
+interface becomes one strip at the bottom middle: one row of buttons with
+health (left) and mana (right) as two slim bars above it (hold Shift or Ctrl for those rows)
+and your target's own nameplate moved to the top middle, like a boss bar (a wide party-style block stands in while the target has no nameplate, or always with the option off). They appear when you fight, pick a
+target or are hurt; the quest tracker, buffs, menu and chat stay out
+of sight until the mouse is over them. The minimap, XP bar, party and raid frames stay. Leaving puts
+your zoom and camera settings back. Options > Immersive mode turns the camera
+or the interface part off separately.
+
 ## Options
 
 Esc > Options > AddOns > Ironbark UI, or `/ibui`: Apply, Revert everything, UI
 scale, class colors, compact health text, tooltips follow mouse, fewer tooltips in
-combat (friendly units and action buttons hide theirs; Alt shows one), buff reminders,
-one bag window, chat polish, quest tracker, gathering pop-ups, minimap buttons, meters.
+combat (friendly units hide theirs; Alt shows one), buff reminders,
+one bag window, chat polish, quest tracker, quest icons on nameplates (sword: kill, bag: loot), gathering pop-ups, minimap buttons, meters.
+
+Settings are per character: each character starts from the settings you had and
+changes only its own.
 
 `/ibui help` lists every command. Slash: `/ibui apply`, `/ibui revert`. Single steps (also buttons under
 "Apply one part" in the options): `/ibui chatsetup [undo]`,

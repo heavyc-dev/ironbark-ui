@@ -32,7 +32,7 @@ local _, ns = ...
 
 -- bump when the layout below changes: players who applied an older one are
 -- offered the new one at login (layout only)
-ns.LAYOUT_VERSION = 7 -- 4: center column anchored from the bottom edge (UI scale slider); 5: cast bar row 30 lower; 6: bigger raid frames; 7: pet bar placed
+ns.LAYOUT_VERSION = 9 -- 4: center column anchored from the bottom edge (UI scale slider); 5: cast bar row 30 lower; 6: bigger raid frames; 7: pet bar placed; 8: swing timers on the cast bar; 9: ...no wider than it (the swing timer entries are gone again, Ironbark draws its own: no new version, the game's bars are off)
 
 ns.presets = {
     ironbark = {

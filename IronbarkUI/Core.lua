@@ -18,11 +18,13 @@ ns.defaults = {
     compactText       = true,     -- "961 | 100%" health/power text
     alwaysText        = true,     -- health/power numbers always shown (off: mouseover + combat)
     tooltipCursor     = true,     -- tooltips follow the mouse
-    tooltipCombatHide = true,     -- combat: no friendly-unit / action button tooltips (Alt shows one)
+    tooltipCombatHide = true,     -- combat: no friendly-unit tooltips (Alt shows one)
     castBarAlways     = true,     -- empty cast bar frame stays on screen between casts
+    meleeSwing        = true,     -- melee classes: the game's swing timers, on top of the cast bar
     buffReminders     = true,     -- missing-buff icons on you, party and raid frames
     buffCombat        = true,     -- ...kept up (and clickable) in combat
     hotIcons          = true,     -- your HoTs under the left side of party frames
+    shockCooldown     = true,     -- shaman: shared shock cooldown beside your HoT row
     partyBlocks       = false,    -- raid-style party frames in the native look (PartyBlocks.lua)
     partyBlockScale   = 1,        -- their size next to your own frame's bars (0.9 - 1.1)
     partyShape        = "blocks", -- party frames as "blocks", or circles: "rings" / "split" (PartyRings.lua)
@@ -43,8 +45,10 @@ ns.defaults = {
     chatPolish        = true,     -- master switch for every chat* below
     chatAutoHide      = true,     -- chat fades away 30s after the last activity that matters
     questTracker      = true,     -- Ironbark's own quest tracker
+    questPlates       = true,     -- sword / bag icon on the nameplates of quest targets
     gatherPopups      = true,     -- "Light Leather +2 (14)" mid-screen when you gather
     lootPopups        = true,     -- the same for everything else you loot
+    weaponPopups      = true,     -- weapon / Defense skill-ups float up beside the target frame
     craftPopups       = true,     -- what you craft, and crafting / cooking / first aid skill-ups
     minimapCollect    = true,     -- addon minimap buttons in one slide-out button
     meters            = true,     -- small damage + healing meters (instances / combat only)
@@ -83,11 +87,32 @@ ns.defaults = {
     questSortLevel    = true,     -- quests sorted by level within a zone
     questFade         = true,     -- fade to 25% in combat, mouseover restores
     questDungeon      = true,     -- in an instance, only that instance's quests
+    questItems        = true,     -- a use button beside quests whose item you use
+    immersive         = false,    -- immersive mode is on (Immersive.lua; /ibui immersive)
+    immersiveCamera   = true,     -- ...moves the camera in over your shoulder
+    immersiveHud      = true,     -- ...one button row with health / mana above it, small target frame; the rest only when needed
+    immersivePlate    = true,     -- ...the target at the top as its own nameplate (off: a party-style block)
+    immersiveMark     = true,     -- ...two gold arrows over your target in the world
+    immersiveSwing    = true,     -- ...swing timers above the health / mana bars
     welcomed          = false,    -- welcome popup answered
 }
 
 -- saved records needed to undo; /ibui reset keeps these
 local BACKUP_KEYS = { "revert", "keybindBackup", "arrangeBackup", "clickLegendBackup", "chatBackup" }
+
+-- Settings are per character (IronbarkUICharDB). What stays with the account
+-- (IronbarkUIDB): records of game settings Ironbark changed, since those
+-- settings are the account's too, so any character can put them back.
+local SHARED = { revert = true, immersiveSaved = true, immersivePlates = true, swingTimerSet = true }
+-- records that only ever belong to the character whose bars they are
+local OWN_BARS = { "arrangeBackup", "padArrangeBackup", "clickLegendBackup", "arrangeClass", "arrangeKnown" }
+
+local function DeepCopy(v)
+    if type(v) ~= "table" then return v end
+    local t = {}
+    for k, x in pairs(v) do t[k] = DeepCopy(x) end
+    return t
+end
 
 local function CopyDefaults(src, dst)
     for k, v in pairs(src) do
@@ -152,7 +177,8 @@ blocked:SetScript("OnEvent", function(_, event, addon, func)
     local log = ns.db and ns.db.errorLog
     if log then
         log[#log + 1] = ("%s | %s | %s | %s"):format(date("%m/%d %H:%M:%S"), event, tostring(func),
-            debugstack and debugstack(2, 8, 0) or "")
+            -- top and bottom: the bottom names what started it
+            debugstack and debugstack(2, 10, 14) or "")
         while #log > 30 do table.remove(log, 1) end
     end
     print("|cff8fbc5aIronbark UI|r: the game refused |cffff5555" .. tostring(func) .. "|r (noted for support).")
@@ -235,20 +261,38 @@ ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 ev:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" and arg1 == ADDON then
         IronbarkUIDB = IronbarkUIDB or {}
+        local acct = IronbarkUIDB
+        -- this character's first login with per-character settings: it
+        -- starts from the settings so far (the account's, as they were)
+        if type(IronbarkUICharDB) ~= "table" then
+            IronbarkUICharDB = DeepCopy(acct)
+            -- but not the records of another character's bars: undoing them
+            -- here would put that character's spells on these bars
+            for _, k in ipairs(OWN_BARS) do IronbarkUICharDB[k] = nil end
+        end
+        local char = IronbarkUICharDB
+        for k in pairs(SHARED) do char[k] = nil end
         -- settings for features that were removed
         for _, k in ipairs({ "woodFrames", "moonBackplate", "fadeStacks", "castTexture", "chatAltMenu",
             "lStacks", "barGap", "textAlways", "mirrorTarget", "partyAlwaysShow", "partyCentered",
-            "partyStyle", "preset", "debug", "barDump",
+            "partyStyle", "preset", "debug", "barDump", "padDump", "spellDump", "immersiveArcX", "immersiveArcY",
+            "immersiveTarget",
             "manaRegenFlow", "manaShow", "manaLabels", "manaPos", "manaPeak", "manaSet" }) do
-            IronbarkUIDB[k] = nil
+            char[k] = nil
+            acct[k] = nil
         end
         -- tooltips-follow-mouse became the default (0.2.1)
-        if not IronbarkUIDB.tooltipCursorV2 then
-            IronbarkUIDB.tooltipCursorV2 = true
-            IronbarkUIDB.tooltipCursor = true
+        if not char.tooltipCursorV2 then
+            char.tooltipCursorV2 = true
+            char.tooltipCursor = true
         end
-        CopyDefaults(ns.defaults, IronbarkUIDB)
-        ns.db = IronbarkUIDB
+        CopyDefaults(ns.defaults, char)
+        -- (the shared records read and write through to the account's table)
+        setmetatable(char, {
+            __index = function(_, k) if SHARED[k] then return acct[k] end end,
+            __newindex = function(t, k, v) if SHARED[k] then acct[k] = v else rawset(t, k, v) end end,
+        })
+        ns.db = char
         if type(ns.db.errorLog) ~= "table" then ns.db.errorLog = {} end
     elseif event == "PLAYER_LOGIN" then
         for _, fn in ipairs(initCallbacks) do
@@ -284,6 +328,8 @@ local HELP = {
     { "/ibui layout", "re-apply just the Edit Mode layout (reloads)" },
     { "/ibui arrange [undo]", "your class's bar layout" },
     { "/ibui keybinds [undo]", "1-5 Q E R F Z X Tab, Shift and Ctrl rows" },
+    { "/ibui controller [undo]", "your class's controller (gamepad HUD) layout" },
+    { "/ibui immersive", "over-the-shoulder camera and one small strip of interface; again to leave" },
     { "/ibui chatsetup [undo]", "chat tabs: General, Combat Log, Social, World, Loot" },
     { "/ibui copy", "list the current chat tab's recent messages; pick some, Ctrl+C" },
     { "/ibui meters", "show / hide the meters now" },
@@ -295,6 +341,9 @@ local HELP = {
     { "/ibui debug", "save diagnostics (then /reload)" },
     { "/ibui trace", "turn the game's taint log on or off (for blocked-action reports)" },
     { "/ibui bars", "save what's on every action slot (then /reload)" },
+    { "/ibui plate", "immersive mode: say how the target at the top is being drawn" },
+    { "/ibui spells", "save your spellbook: known spells and the ones to come (then /reload)" },
+    { "/ibui pad", "save how the game's controller mode is set up (then /reload)" },
     { "/ibui reset", "Ironbark's options back to defaults (keeps your saved copies)" },
     { "/ibui help", "this list" },
 }
@@ -326,6 +375,8 @@ SlashCmdList.IRONBARKUI = function(msg)
         else
             StaticPopup_Show("IRONBARKUI_CHATSETUP")
         end
+    elseif cmd == "immersive" or cmd == "relax" then
+        ns.ToggleImmersive()
     elseif cmd == "copy" then
         if ns.CopyChat then ns.CopyChat() end
     elseif cmd == "party" then
@@ -347,6 +398,13 @@ SlashCmdList.IRONBARKUI = function(msg)
         if ns.ToggleMeterTest then ns.ToggleMeterTest() else ns.Print("Meters aren't available on this client.") end
     elseif cmd == "arrange" then
         if arg == "undo" then ns.UndoArrange() else StaticPopup_Show("IRONBARKUI_ARRANGE") end
+    elseif cmd == "controller" then
+        if arg == "undo" then ns.UndoArrangePad() else StaticPopup_Show("IRONBARKUI_PADARRANGE") end
+    elseif cmd == "plate" then
+        if ns.PlateStatus then ns.PlateStatus() end
+    elseif cmd == "spells" then
+        local ok, err = pcall(ns.DumpSpells)
+        if not ok then ns.Print("Couldn't save the spellbook: %s", tostring(err)) end
     elseif cmd == "bars" then
         ns.DumpBars()
     elseif cmd == "keybinds" then
@@ -357,6 +415,10 @@ SlashCmdList.IRONBARKUI = function(msg)
         SetCVar("taintLog", on and "1" or "0")
         ns.Print(on and "Taint log on: it fills Logs/taint.log as you play (written out on /reload or logout). /ibui trace again to turn it off."
             or "Taint log off.")
+    elseif cmd == "pad" then
+        -- an error here would leave the command stuck in the chat box
+        local ok, err = pcall(ns.DumpPad)
+        if not ok then ns.Print("Couldn't save the controller setup: %s", tostring(err)) end
     elseif cmd == "debug" then
         ns.Debug()
     elseif cmd == "layout" then
@@ -365,9 +427,12 @@ SlashCmdList.IRONBARKUI = function(msg)
         StaticPopup_Show("IRONBARKUI_REVERTALL")
     elseif cmd == "reset" then
         -- settings back to defaults; keep every saved copy so revert still works
+        if ns.SetImmersive then ns.SetImmersive(false, true) end -- camera back first
         local keep = { welcomed = true, layoutVersion = ns.db.layoutVersion }
-        for _, k in ipairs(BACKUP_KEYS) do keep[k] = ns.db[k] end
-        IronbarkUIDB = keep
+        for _, k in ipairs(BACKUP_KEYS) do
+            if not SHARED[k] then keep[k] = ns.db[k] end -- (the shared ones stay with the account)
+        end
+        IronbarkUICharDB = keep
         ReloadUI()
     else
         ns.OpenOptions()

@@ -11,7 +11,8 @@
 --
 --  On top of that: a search box, item levels on gear, stacks of the same item
 --  shown as one (Sections view), sections that collapse on a click, the
---  keyring as its own section, and a Sell junk button at merchants. Hold Alt
+--  keyring as its own section, a row of your equipped bags (unequip, swap,
+--  empty one), and a Sell junk button at merchants. Hold Alt
 --  to organise: Alt-click pins an item, Alt-right-click opens a menu (pin,
 --  junk, move to a section); an item dropped on a section title moves there.
 --  The cog in each window holds its settings (view, columns, slot size...).
@@ -34,8 +35,15 @@ local _, ns = ...
 local BASE, GAP = 37, 4 -- the item button template's own size; gap between slots
 local EMPTY_SLOT = "Interface\\PaperDoll\\UI-Backpack-EmptySlot"
 local SECTION_GAP, HEADER_H = 8, 16
-local BACKPACK, LAST_BAG = 0, NUM_BAG_SLOTS or 4
+-- every equipped bag, the reagent bag included (it comes after the four bags)
+local BACKPACK, LAST_BAG = 0, NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4
 local KEYRING = Enum.BagIndex and Enum.BagIndex.Keyring -- WoW Forever has one
+local REAGENT_BAG = Enum.BagIndex and Enum.BagIndex.ReagentBag
+
+-- A bag that takes any item: not a quiver, soul bag... or the reagent bag.
+local function IsNormalBag(bag, family)
+    return family == 0 and bag ~= REAGENT_BAG
+end
 local HEARTHSTONE = 6948
 local GetItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 local HINT_R, HINT_G, HINT_B = 0.56, 0.74, 0.35
@@ -201,7 +209,7 @@ local function SortableSlots(v)
     local list = {}
     for _, bag in ipairs(v.Bags()) do
         local _, family = C_Container.GetContainerNumFreeSlots(bag)
-        if v.isBank or family == 0 then
+        if v.isBank or IsNormalBag(bag, family) then
             for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
                 list[#list + 1] = { bag = bag, slot = slot }
             end
@@ -312,6 +320,61 @@ local function SortView(v)
 end
 
 function ns.SortBags() SortView(bagsView) end
+
+-------------------------------------------------------------------------------
+--  Emptying a bag (so it can be unequipped or swapped): its items move, one at
+--  a time, into free slots of your other ordinary bags. Stops on combat, when
+--  you pick something up, or when there is no room left.
+-------------------------------------------------------------------------------
+local emptier
+
+local function StopEmpty(msg)
+    if emptier then emptier:Cancel() end
+    emptier = nil
+    if msg then ns.Print(msg) end
+end
+
+-- a free slot, outside `bag`, in a bag that takes any item
+local function FreeSlotOutside(bag)
+    for _, b in ipairs(BagList()) do
+        if b ~= bag then
+            local _, family = C_Container.GetContainerNumFreeSlots(b)
+            if IsNormalBag(b, family) then
+                for slot = 1, C_Container.GetContainerNumSlots(b) or 0 do
+                    if not C_Container.GetContainerItemInfo(b, slot) then return b, slot end
+                end
+            end
+        end
+    end
+end
+
+local function EmptyBag(bag)
+    if emptier or sorter then return ns.Print("Wait for your bags to finish moving items first.") end
+    if InCombatLockdown() then return ns.Print("Can't move items in combat.") end
+    local steps = 0
+    emptier = C_Timer.NewTicker(0.1, function()
+        if InCombatLockdown() then return StopEmpty("Stopped emptying the bag: combat.") end
+        if GetCursorInfo() then return StopEmpty("Stopped emptying the bag: you picked something up.") end
+        steps = steps + 1
+        if steps > MAX_STEPS then return StopEmpty("Stopped emptying the bag (safety limit).") end
+        local from
+        for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+            local info = C_Container.GetContainerItemInfo(bag, slot)
+            if info then
+                if info.isLocked then return end -- last move still settling
+                from = from or slot
+            end
+        end
+        if not from then
+            return StopEmpty("The bag is empty: drag it off its slot to unequip it, or drop another bag on the slot to swap.")
+        end
+        local toBag, toSlot = FreeSlotOutside(bag)
+        if not toBag then return StopEmpty("Not enough room in your other bags to empty that one.") end
+        ClearCursor()
+        C_Container.PickupContainerItem(bag, from)
+        C_Container.PickupContainerItem(toBag, toSlot)
+    end)
+end
 
 -------------------------------------------------------------------------------
 --  Item buttons
@@ -645,6 +708,109 @@ local function UpdateOverlays(v)
     end
 end
 
+-------------------------------------------------------------------------------
+--  Equipped bags: a row of your bag slots at the top of the bag window (the
+--  bag button in the title row shows or hides it). Drag a bag off its slot to
+--  unequip it, drop a bag on a slot to equip or swap it, hover a slot to see
+--  which items are in that bag, and right-click to empty it first.
+-------------------------------------------------------------------------------
+local BAG_SLOT_EMPTY = "Interface\\PaperDoll\\UI-PaperDoll-Slot-Bag"
+local bagSlots = {} -- [bag] = slot button
+
+local function InvSlot(bag)
+    local fn = C_Container.ContainerIDToInventoryID or ContainerIDToInventoryID
+    return fn and fn(bag)
+end
+
+-- An item fades when it doesn't match the search, or while you hover another
+-- bag's slot.
+local function Lit(v, e)
+    return Matches(v, e) and (not v.hoverBag or e.bag == v.hoverBag)
+end
+
+local function Fade(v)
+    for _, e in ipairs(v.shown) do
+        local btn = buttons[e.bag * 1000 + e.slot]
+        if btn then btn:GetParent():SetAlpha(Lit(v, e) and 1 or 0.2) end
+    end
+end
+
+local function BagSlotMenu(v, bag)
+    if (C_Container.GetContainerNumSlots(bag) or 0) == 0 then return end
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then return EmptyBag(bag) end
+    local inv = InvSlot(bag)
+    local link = inv and GetInventoryItemLink and GetInventoryItemLink("player", inv)
+    MenuUtil.CreateContextMenu(v.win, function(_, root)
+        root:CreateTitle(link and link:match("%[(.-)%]") or "Bag")
+        root:CreateButton("Empty this bag", function() EmptyBag(bag) end)
+    end)
+end
+
+local function BagSlotButton(v, bag)
+    local b = bagSlots[bag]
+    if b then return b end
+    b = CreateFrame("ItemButton", nil, v.content)
+    b:SetSize(BASE, BASE)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:RegisterForDrag("LeftButton")
+    b:SetScript("OnClick", function(_, button)
+        local inv = InvSlot(bag)
+        if not inv then return end
+        if button == "RightButton" then
+            BagSlotMenu(v, bag)
+        elseif GetCursorInfo() then
+            PutItemInBag(inv) -- a bag: equip / swap; anything else: into this bag
+        else
+            PickupBagFromSlot(inv)
+        end
+    end)
+    b:SetScript("OnDragStart", function()
+        local inv = InvSlot(bag)
+        if inv then PickupBagFromSlot(inv) end
+    end)
+    b:SetScript("OnReceiveDrag", function()
+        local inv = InvSlot(bag)
+        if inv and GetCursorInfo() then PutItemInBag(inv) end
+    end)
+    b:SetScript("OnEnter", function(self)
+        local inv = InvSlot(bag)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if not (inv and GameTooltip:SetInventoryItem("player", inv)) then
+            GameTooltip:SetText(bag == REAGENT_BAG and "Reagent bag slot" or "Bag slot")
+            GameTooltip:AddLine("Drop a bag here to equip it.", 1, 1, 1, true)
+        else
+            local total = C_Container.GetContainerNumSlots(bag) or 0
+            local free = C_Container.GetContainerNumFreeSlots(bag) or 0
+            GameTooltip:AddLine(("%d of %d slots free"):format(free, total), 1, 1, 1)
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine("Drag off to unequip (it has to be empty)", HINT_R, HINT_G, HINT_B)
+            GameTooltip:AddLine("Drop another bag here to swap", HINT_R, HINT_G, HINT_B)
+            GameTooltip:AddLine("Right-click: empty it into your other bags", HINT_R, HINT_G, HINT_B)
+        end
+        GameTooltip:Show()
+        v.hoverBag = bag
+        Fade(v)
+    end)
+    b:SetScript("OnLeave", function()
+        GameTooltip_Hide()
+        v.hoverBag = nil
+        Fade(v)
+    end)
+    bagSlots[bag] = b
+    return b
+end
+
+local function PaintBagSlot(b, bag)
+    local inv = InvSlot(bag)
+    local tex = inv and GetInventoryItemTexture and GetInventoryItemTexture("player", inv)
+    if b.SetItemButtonTexture then b:SetItemButtonTexture(tex or BAG_SLOT_EMPTY) else SetItemButtonTexture(b, tex or BAG_SLOT_EMPTY) end
+    if b.icon then b.icon:Show() end
+    SetItemButtonDesaturated(b, inv and IsInventoryItemLocked and IsInventoryItemLocked(inv) or false)
+    if SetItemButtonQuality then
+        SetItemButtonQuality(b, tex and GetInventoryItemQuality and GetInventoryItemQuality("player", inv) or nil)
+    end
+end
+
 local function RefreshInner(v)
     local win, content = v.win, v.content
     wipe(v.stats)
@@ -656,6 +822,9 @@ local function RefreshInner(v)
         if holder:GetParent() == content then holder:Hide() end
     end
     for _, h in pairs(v.headers) do h:Hide() end
+    if v == bagsView then
+        for _, b in pairs(bagSlots) do b:Hide() end
+    end
 
     local cols, size = Columns(), SlotSize()
     local scale, step = size / BASE, size + GAP -- slots are the template's size, scaled
@@ -670,7 +839,7 @@ local function RefreshInner(v)
     for _, bag in ipairs(v.Bags()) do
         local n = C_Container.GetContainerNumSlots(bag) or 0
         local _, bagFamily = C_Container.GetContainerNumFreeSlots(bag)
-        local normal = v.isBank or bagFamily == 0
+        local normal = v.isBank or IsNormalBag(bag, bagFamily)
         if normal then normalSlots = normalSlots + n end
         for slot = 1, n do
             local info = C_Container.GetContainerItemInfo(bag, slot)
@@ -713,7 +882,7 @@ local function RefreshInner(v)
                 holder:ClearAllPoints()
                 -- offsets are in the holder's own (scaled) units
                 holder:SetPoint("TOPLEFT", content, "TOPLEFT", (col * step) / scale, -(y + row * step) / scale)
-                holder:SetAlpha(Matches(v, e) and 1 or 0.2)
+                holder:SetAlpha(Lit(v, e) and 1 or 0.2)
                 holder:Show()
                 PaintButton(btn, e.bag, e.slot, e.info, e.total)
                 v.shown[#v.shown + 1] = e
@@ -737,6 +906,27 @@ local function RefreshInner(v)
         y = y + HEADER_H
         lastGap = 0
         return not collapsed
+    end
+
+    -- 2. your equipped bags, when shown: one row above everything else
+    if v == bagsView and ns.db.bagSlotsShown then
+        local n = 0
+        for bag = BACKPACK + 1, LAST_BAG do
+            if InvSlot(bag) then
+                local b = BagSlotButton(v, bag)
+                b:SetScale(scale)
+                b:ClearAllPoints()
+                b:SetPoint("TOPLEFT", content, "TOPLEFT", (n * step) / scale, -y / scale)
+                b:SetFrameLevel(content:GetFrameLevel() + 2)
+                PaintBagSlot(b, bag)
+                b:Show()
+                n = n + 1
+            end
+        end
+        if n > 0 then
+            y = y + step - GAP + SECTION_GAP
+            lastGap = SECTION_GAP
+        end
     end
 
     if ns.db[v.viewKey] ~= "sections" then
@@ -1124,12 +1314,38 @@ local function BlizzardBagOpen()
     return f and f:IsShown()
 end
 
+-- Controller mode (the gamepad HUD is up): Blizzard's bag and bank are used,
+-- since the gamepad can only step through those.
+local function Controller()
+    return ns.ControllerMode and ns.ControllerMode() or false
+end
+
 local function Build()
     if bagsView.win then return end
     local v = bagsView
     local leftmost, top = BuildWindow(v, "IronbarkBagFrame", BAGSLOTTEXT or "Bags", "Interface\\Icons\\INV_Misc_Bag_08")
     local win = v.win
     ApplyClassTheme()
+
+    -- your equipped bags, as a row at the top (to unequip, swap or empty one)
+    local slotsBtn = CreateFrame("Button", nil, win)
+    slotsBtn:SetSize(22, 22)
+    slotsBtn:SetPoint("RIGHT", leftmost, "LEFT", -6, 0)
+    slotsBtn:SetFrameLevel(top)
+    slotsBtn:SetNormalTexture("Interface\\Icons\\INV_Misc_Bag_07")
+    slotsBtn:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    slotsBtn:SetScript("OnClick", function()
+        ns.db.bagSlotsShown = not ns.db.bagSlotsShown
+        Refresh(v)
+    end)
+    slotsBtn:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(ns.db.bagSlotsShown and "Hide bags" or "Show bags")
+        GameTooltip:AddLine("Your equipped bags, to unequip, swap or empty one.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    slotsBtn:SetScript("OnLeave", GameTooltip_Hide)
+    leftmost = slotsBtn
 
     -- keyring (clients that have one): its keys as a section at the bottom
     if KEYRING then
@@ -1176,9 +1392,11 @@ local function Build()
     win.SellJunk = sell
 
     -- closing ours closes Blizzard's too, so the open state stays in sync
+    -- (not in controller mode: there Blizzard's bag is the one in use, and
+    -- closing it from our code would taint the gamepad's focus handling)
     win:SetScript("OnHide", function()
         ClearWindow(v)
-        if BlizzardBagOpen() then CloseAllBags() end
+        if BlizzardBagOpen() and not Controller() then CloseAllBags() end
     end)
     win:SetScript("OnShow", function()
         ApplyPosition(v)
@@ -1190,7 +1408,7 @@ end
 local function Sync()
     local win = bagsView.win
     if not win then return end
-    local open = BlizzardBagOpen()
+    local open = BlizzardBagOpen() and not Controller()
     if open and not win:IsShown() then
         win:Show()
     elseif not open and win:IsShown() then
@@ -1199,22 +1417,40 @@ local function Sync()
 end
 
 -- Park Blizzard's combined bag on a hidden parent: it keeps tracking open /
--- closed (we read that), but never draws.
-local hiddenParent
+-- closed (we read that), but never draws. In controller mode it goes back
+-- where it was: the gamepad steps through Blizzard's bag, not ours.
+local hiddenParent, homeParent, bagHooked
 local function ParkBlizzardBag()
     local f = ContainerFrameCombinedBags
-    if not f or f.__ibuiParked then return end
-    if InCombatLockdown() then
-        ns.RunOutOfCombat("parkBags", ParkBlizzardBag)
-        return
+    if not f then return end
+    local want = not Controller()
+    local parked = hiddenParent ~= nil and f:GetParent() == hiddenParent
+    if parked ~= want then
+        if InCombatLockdown() then
+            ns.RunOutOfCombat("parkBags", ParkBlizzardBag)
+            return
+        end
+        if want then
+            homeParent = homeParent or f:GetParent() or UIParent
+            hiddenParent = hiddenParent or CreateFrame("Frame")
+            hiddenParent:Hide()
+            f:SetParent(hiddenParent)
+        else
+            f:SetParent(homeParent or UIParent)
+        end
     end
-    hiddenParent = hiddenParent or CreateFrame("Frame")
-    hiddenParent:Hide()
-    f:SetParent(hiddenParent)
-    f.__ibuiParked = true
-    for _, m in ipairs({ "Show", "Hide", "SetShown" }) do
-        hooksecurefunc(f, m, function() C_Timer.After(0, Sync) end)
+    if not bagHooked then
+        bagHooked = true
+        for _, m in ipairs({ "Show", "Hide", "SetShown" }) do
+            hooksecurefunc(f, m, function() C_Timer.After(0, Sync) end)
+        end
     end
+    Sync()
+end
+
+-- Gamepad.lua calls this when the controller HUD comes or goes.
+function ns.ApplyBagMode()
+    if bagsView.win and ns.db.combinedBags then ParkBlizzardBag() end
 end
 
 -- Pre-create buttons for every slot so opening bags in combat rarely lacks one.
@@ -1305,8 +1541,9 @@ local function BuildBank()
 end
 
 local function OnBankOpened()
-    if not (ns.db.combinedBags and ns.db.bankWindow) then
-        if not blizzardBankShown then ShowBlizzardBank(true) end -- switched off: the game's bank is back
+    if not (ns.db.combinedBags and ns.db.bankWindow) or Controller() then
+        -- switched off, or controller mode: the game's bank is back
+        if not blizzardBankShown then ShowBlizzardBank(true) end
         return
     end
     if InCombatLockdown() then return end -- no window of ours yet: leave the game's bank alone
@@ -1469,7 +1706,7 @@ function ns.RefreshBags()
         "QUEST_ACCEPTED", "UNIT_QUEST_LOG_CHANGED", "PLAYER_MONEY", "PLAYER_REGEN_ENABLED",
         "MERCHANT_SHOW", "MERCHANT_CLOSED", "MODIFIER_STATE_CHANGED", "CURSOR_CHANGED",
         "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "BANK_TABS_CHANGED",
-        "BAG_CONTAINER_UPDATE" }) do
+        "BAG_CONTAINER_UPDATE", "PLAYER_EQUIPMENT_CHANGED" }) do
         pcall(ev.RegisterEvent, ev, event)
     end
     RefreshAll() -- an option changed while a window is open

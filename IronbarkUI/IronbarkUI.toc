@@ -2,8 +2,9 @@
 ## Title: Ironbark UI
 ## Notes: A clean, classic polish for the default WoW Forever UI: one layout, class bar layouts, buff and HoT reminders, meters, bags, chat and quest tracker. Apply backs up first; Revert puts everything back.
 ## Author: Heavy C Dev
-## Version: 1.3.0
+## Version: 1.4.0
 ## SavedVariables: IronbarkUIDB
+## SavedVariablesPerCharacter: IronbarkUICharDB
 ## IconTexture: Interface\AddOns\IronbarkUI\IronbarkUI-Logo.png
 
 Core.lua
@@ -15,18 +16,23 @@ PartyBlocks.lua
 SmallFrames.lua
 UnitCircles.lua
 ActionBars.lua
+Gamepad.lua
 ManaRegen.lua
 Bags.lua
 Merchant.lua
 Loot.lua
 Theme.lua
 Buffs.lua
+Shaman.lua
+SwingTimer.lua
 Probe.lua
 Nameplates.lua
+QuestPlates.lua
 Chat.lua
 Quest.lua
 Gather.lua
 Minimap.lua
 Meters.lua
+Immersive.lua
 Setup.lua
 Options.lua

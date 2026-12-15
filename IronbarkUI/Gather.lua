@@ -13,6 +13,10 @@
 --
 --  Loot pop-ups (lootPopups) do the same for everything else you pick up, the
 --  name in the item's quality color so a green stands out from the greys.
+--
+--  Weapon skill pop-ups (weaponPopups): weapon skills and Defense ("Maces +1",
+--  "23/45" under it) float up and fade beside your target's frame, on the
+--  side away from the middle of the screen, where your eyes are mid-fight.
 -------------------------------------------------------------------------------
 local _, ns = ...
 
@@ -126,14 +130,108 @@ local function OnLoot(msg)
     end
 end
 
+-------------------------------------------------------------------------------
+--  Weapon skill pop-ups beside the target frame
+-------------------------------------------------------------------------------
+local RISE, LIFE, FADE = 28, 2.4, 0.8
+local floats, lastRank = {}, {}
+
+-- the skill's cap from the skill list where the client has one, else 5 x level
+local function SkillMax(skill)
+    if GetNumSkillLines and GetSkillLineInfo then
+        for i = 1, GetNumSkillLines() do
+            local name, isHeader, _, _, _, _, max = GetSkillLineInfo(i)
+            if name == skill and not isHeader and type(max) == "number" and max > 0 then return max end
+        end
+    end
+    return (UnitLevel("player") or 1) * 5
+end
+
+-- the target's frame as you see it: Ironbark's circle when it's on
+local function TargetAnchor()
+    local c = _G.IronbarkUITargetCircle
+    if c and c:IsVisible() then return c end
+    return TargetFrame
+end
+
+local function Float(i)
+    local f = floats[i]
+    if f then return f end
+    f = CreateFrame("Frame", nil, UIParent)
+    f:SetSize(1, 1)
+    f:SetFrameStrata("MEDIUM")
+    f:EnableMouse(false)
+    f:Hide()
+    f.name = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    f.name:SetShadowOffset(1, -1)
+    f.value = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    f.value:SetTextColor(0.8, 0.8, 0.8)
+    f.value:SetShadowOffset(1, -1)
+    f:SetScript("OnUpdate", function(self)
+        local t = GetTime() - self.start
+        if t >= LIFE then self:Hide() return end
+        self:SetAlpha(t > LIFE - FADE and (LIFE - t) / FADE or 1)
+        self:ClearAllPoints()
+        self:SetPoint(self.point, UIParent, "BOTTOMLEFT", self.x, self.y + RISE * t / LIFE)
+    end)
+    floats[i] = f
+    return f
+end
+
+local function WeaponFloat(skill, rank)
+    local gain = lastRank[skill] and (rank - lastRank[skill]) or 1
+    lastRank[skill] = rank
+    -- a free float; ones still rising stack upward
+    local f, busy = nil, 0
+    for i = 1, 4 do
+        local c = Float(i)
+        if not c:IsShown() then f = f or c else busy = busy + 1 end
+    end
+    f = f or floats[1]
+    local a = TargetAnchor()
+    local l, r, top, bottom = a and a:GetLeft(), a and a:GetRight(), a and a:GetTop(), a and a:GetBottom()
+    local s = a and (a:GetEffectiveScale() / UIParent:GetEffectiveScale()) or 1
+    local mid = UIParent:GetWidth() / 2
+    local x, y, point
+    if l and r and top and bottom then
+        local right = (l + r) / 2 * s >= mid -- frame right of centre: text on its right
+        x = right and (r * s + 8) or (l * s - 8)
+        y = (top + bottom) / 2 * s + busy * 34
+        point = right and "LEFT" or "RIGHT"
+    else
+        x, y, point = mid + 180, UIParent:GetHeight() * 0.55 + busy * 34, "LEFT"
+    end
+    f.point, f.x, f.y = point, x, y
+    local just = point == "LEFT" and "LEFT" or "RIGHT"
+    f.name:ClearAllPoints()
+    f.name:SetPoint("BOTTOM" .. just, f, just, 0, 1)
+    f.value:ClearAllPoints()
+    f.value:SetPoint("TOP" .. just, f, just, 0, -1)
+    f.name:SetText(("%s +%d"):format(skill, gain > 0 and gain or 1))
+    f.value:SetText(("%d/%d"):format(rank, math.max(rank, SkillMax(skill))))
+    f.start = GetTime()
+    f:SetAlpha(1)
+    f:ClearAllPoints()
+    f:SetPoint(point, UIParent, "BOTTOMLEFT", x, y)
+    f:Show()
+end
+
+local LANGUAGE = (LANGUAGE or "Language"):lower()
+
 local skillPattern
 local function OnSkill(msg)
-    if not (ns.db.gatherPopups or ns.db.craftPopups) or type(msg) ~= "string" or isSecret(msg) then return end
+    if not (ns.db.gatherPopups or ns.db.craftPopups or ns.db.weaponPopups)
+        or type(msg) ~= "string" or isSecret(msg) then return end
     skillPattern = skillPattern or ToPattern(ERR_SKILL_UP_SI)
     if not skillPattern then return end
     local skill, level = msg:match(skillPattern)
-    if skill and ((ns.db.gatherPopups and skillNames[skill]) or (ns.db.craftPopups and craftSkillNames[skill])) then
-        Flash(("%s: %s"):format(skill, level))
+    if not skill then return end
+    if skillNames[skill] or craftSkillNames[skill] then
+        if (ns.db.gatherPopups and skillNames[skill]) or (ns.db.craftPopups and craftSkillNames[skill]) then
+            Flash(("%s: %s"):format(skill, level))
+        end
+    elseif ns.db.weaponPopups and tonumber(level) and not skill:lower():find(LANGUAGE, 1, true) then
+        WeaponFloat(skill, tonumber(level))
     end
 end
 
