@@ -143,7 +143,7 @@ or the interface part off separately.
 
 Esc > Options > AddOns > Ironbark UI, or `/ibui`: Apply, Revert everything, UI
 scale, class colors, compact health text, tooltips follow mouse, fewer tooltips in
-combat (friendly units and action buttons hide theirs; Alt shows one), buff reminders,
+combat (friendly units hide theirs; Alt shows one), buff reminders,
 one bag window, chat polish, quest tracker, quest icons on nameplates (sword: kill, bag: loot), gathering pop-ups, minimap buttons, meters.
 
 Settings are per character: each character starts from the settings you had and

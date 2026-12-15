@@ -472,7 +472,7 @@ end
 -------------------------------------------------------------------------------
 --  Fewer tooltips in combat (hold Alt to see one anyway): only the ones that
 --  get in the way of playing, i.e. friendly units (players, pets, NPCs, their
---  unit frames) and action buttons. Enemies, items, loot, buffs and debuffs,
+--  unit frames). Enemies, action buttons, items, loot, buffs and debuffs,
 --  minimap pins and interface buttons keep theirs.
 -------------------------------------------------------------------------------
 local function OwnerUnit(owner)
@@ -484,19 +484,10 @@ local function OwnerUnit(owner)
     end
 end
 
-local function IsActionButton(owner)
-    if not owner or owner == UIParent then return false end
-    if owner.action ~= nil then return true end -- action bars 1-8
-    local name = owner.GetName and owner:GetName()
-    return type(name) == "string"
-        and (name:find("^PetActionButton") or name:find("^StanceButton")) and true or false
-end
-
 -- true for a tooltip this option hides. Anything unreadable (the client keeps
 -- some combat data secret) counts as "leave it alone".
 local function Unwanted(tip)
     local owner = tip:GetOwner()
-    if IsActionButton(owner) then return true end
     local isUnit
     if tip.GetTooltipData and Enum and Enum.TooltipDataType then
         local data = tip:GetTooltipData()

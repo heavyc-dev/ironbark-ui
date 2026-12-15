@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Tooltips in combat: action buttons keep theirs now; only friendly units
+  hide.
 - Swing timer on melee classes: warriors, rogues, paladins and shamans get
   a swing timer on top of the cast bar, exactly its size and in its frame
   art, filled in the class color (main hand; off hand or ranged above it in

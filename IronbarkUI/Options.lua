@@ -144,7 +144,7 @@ local function Build()
         "Bronze tooltip edge, players' names and health bar in their class color. Turning off needs /reload.",
         function() if ns.RefreshTooltips then ns.RefreshTooltips() end end)
     Checkbox("tooltipCombatHide", "Fewer tooltips in combat",
-        "In combat, no tooltips for friendly units (players, pets, NPCs and their frames) or action buttons. Enemies, items, loot, buffs and debuffs, the minimap and interface buttons keep theirs. Hold Alt to see a hidden one anyway.")
+        "In combat, no tooltips for friendly units (players, pets, NPCs and their frames). Enemies, action buttons, items, loot, buffs and debuffs, the minimap and interface buttons keep theirs. Hold Alt to see a hidden one anyway.")
 
     Header("Party & raid")
     -- party size next to your own frame's bars; the frames are saved in the
