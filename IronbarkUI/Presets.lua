@@ -32,7 +32,7 @@ local _, ns = ...
 
 -- bump when the layout below changes: players who applied an older one are
 -- offered the new one at login (layout only)
-ns.LAYOUT_VERSION = 8 -- 4: center column anchored from the bottom edge (UI scale slider); 5: cast bar row 30 lower; 6: bigger raid frames; 7: pet bar placed; 8: swing timers on the cast bar
+ns.LAYOUT_VERSION = 9 -- 4: center column anchored from the bottom edge (UI scale slider); 5: cast bar row 30 lower; 6: bigger raid frames; 7: pet bar placed; 8: swing timers on the cast bar; 9: ...no wider than it
 
 ns.presets = {
     ironbark = {
@@ -89,12 +89,14 @@ ns.presets = {
             CastBar           = { anchor = { "CENTER", "UIParent", "BOTTOM", 0, 345 } },
             -- the game's swing timers stacked on top of the cast bar: main hand,
             -- then off hand, then ranged (each shows only with that weapon; all
-            -- only while the swing timer setting is on, see SwingTimer.lua)
-            SwingMainHand     = { system = "SwingTimer", index = "MainHand",
+            -- only while the swing timer setting is on, see SwingTimer.lua),
+            -- scaled down to the cast bar's width so they stay clear of the
+            -- player and target frames at its ends
+            SwingMainHand     = { system = "SwingTimer", index = "MainHand", fitWidth = { "PlayerCastingBarFrame", "SwingTimerMainHandFrame" },
                                   anchor = { "BOTTOM", "PlayerCastingBarFrame", "TOP", 0, 6 } },
-            SwingOffHand      = { system = "SwingTimer", index = "OffHand",
+            SwingOffHand      = { system = "SwingTimer", index = "OffHand", fitWidth = { "PlayerCastingBarFrame", "SwingTimerOffHandFrame" },
                                   anchor = { "BOTTOM", "SwingTimerMainHandFrame", "TOP", 0, 2 } },
-            SwingRanged       = { system = "SwingTimer", index = "Ranged",
+            SwingRanged       = { system = "SwingTimer", index = "Ranged", fitWidth = { "PlayerCastingBarFrame", "SwingTimerRangedFrame" },
                                   anchor = { "BOTTOM", "SwingTimerOffHandFrame", "TOP", 0, 2 } },
             StatusTrackingBar = { anchor = { "TOP", "UIParent", "TOP", 0, 0 } },
             -- micro menu top-left; the bag bar sits to its right, hidden until
